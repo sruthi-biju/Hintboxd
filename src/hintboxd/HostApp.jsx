@@ -1,0 +1,1025 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
+import {
+  AlertTriangle,
+  ArrowLeft,
+  Check,
+  Copy,
+  ExternalLink,
+  Gift,
+  KeyRound,
+  RefreshCw,
+  ShieldAlert,
+  Sparkles,
+  Trash2,
+} from 'lucide-react';
+import { STARTING_CASH, TOTAL_QUESTIONS, formatMoney } from '../lib/broke-club-v1.js';
+import { CHALLENGES, DEFAULT_CHALLENGE_INDEX } from '../lib/challenges-catalog.js';
+import { analyzeSubmission } from '../lib/host-analysis.js';
+import { decodeStoredRecord } from '../lib/record-codec.js';
+import {
+  copyTextWithFallback,
+  derivePlayerToken,
+  generateHostSecret,
+  isValidToken,
+  postResults,
+} from '../lib/client-utils.js';
+import {
+  getSavedHostLinks,
+  removeSavedHostLink,
+  saveHostLinkEntry,
+} from '../lib/host-storage.js';
+import { HintboxdLogo } from './HintboxdLogo.jsx';
+import { PosterCarousel3D } from './PosterCarousel3D.jsx';
+import { ArcGallery } from './ArcGallery.jsx';
+import { PreviewModal } from './PreviewModal.jsx';
+
+function formatTime(date) {
+  if (!date) return '';
+  return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+}
+
+function CopyFallbackBox({ text }) {
+  if (!text) return null;
+  return (
+    <div style={{ marginTop: 8 }}>
+      <small style={{ color: 'var(--hb-gold)', display: 'block', marginBottom: 4 }}>
+        Clipboard blocked — select and copy manually:
+      </small>
+      <textarea
+        className="hb-input"
+        readOnly
+        rows={2}
+        value={text}
+        onFocus={(e) => e.target.select()}
+      />
+    </div>
+  );
+}
+
+function ClueCard({ clue, isIsolated = false, index = 0 }) {
+  const strengthPct = Math.min(100, Math.round((clue.score / 9) * 100));
+  return (
+    <motion.div
+      className="hb-clue-card"
+      initial={{ opacity: 0, y: 18 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.35, delay: index * 0.07 }}
+    >
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+        <span className={`hb-pill ${isIsolated ? 'caution' : 'free'}`}>
+          {isIsolated
+            ? 'SINGLE HINT'
+            : `${clue.evidenceCount} CLUE${clue.evidenceCount === 1 ? '' : 'S'} · ${clue.distinctContexts} CONTEXTS`}
+        </span>
+        {!isIsolated && (
+          <span style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: 11, color: 'var(--hb-gold)' }}>
+            SIGNAL {clue.score}
+          </span>
+        )}
+      </div>
+
+      <h3 style={{ fontFamily: "'Playfair Display', serif", fontSize: 23, margin: '10px 0 6px' }}>
+        {clue.name}
+      </h3>
+      <p style={{ margin: '0 0 10px', color: 'var(--hb-cream)', fontSize: 14 }}>{clue.whyItFits}</p>
+
+      {!isIsolated && (
+        <div className="hb-meter-track" aria-hidden="true" style={{ marginBottom: 12 }}>
+          <motion.div
+            className="hb-meter-fill teal"
+            initial={{ width: 0 }}
+            animate={{ width: `${strengthPct}%` }}
+            transition={{ duration: 0.7, ease: 'easeOut', delay: 0.12 + index * 0.08 }}
+          />
+        </div>
+      )}
+
+      <div>
+        {clue.evidence.map((ev) => (
+          <div key={`${ev.round}-${ev.label}`} className="hb-evidence-row">
+            <div>
+              <strong>{ev.label}</strong>{' '}
+              <span className={`hb-pill ${ev.isFreeRound ? 'free' : ''}`}>
+                {ev.isFreeRound ? 'FREE ROUND' : ev.costFormatted}
+              </span>
+              {ev.isCheapestInRound && <span className="hb-pill caution">CHEAPEST PICK</span>}
+            </div>
+            <div style={{ fontSize: 12, color: 'var(--hb-muted)', marginTop: 3 }}>
+              Round {ev.round} (Day {ev.day}): {ev.prompt}
+            </div>
+          </div>
+        ))}
+      </div>
+
+      <p style={{ margin: '12px 0 6px', fontSize: 13, color: 'var(--hb-muted)' }}>
+        <strong style={{ color: 'var(--hb-cream)' }}>Competing explanation: </strong>
+        {clue.competingExplanation}
+      </p>
+
+      {!isIsolated && (
+        <>
+          <p style={{ margin: '0 0 10px', fontSize: 13, color: 'var(--hb-muted)' }}>
+            <strong style={{ color: 'var(--hb-cream)' }}>Before buying: </strong>
+            {clue.whatToCheck}
+          </p>
+          <div className="hb-eyebrow" style={{ marginTop: 10 }}>
+            <Gift size={12} /> IDEA STARTING POINTS
+          </div>
+          <ul style={{ margin: '4px 0 0', paddingLeft: 18, fontSize: 14, lineHeight: 1.55 }}>
+            {clue.ideas.map((idea) => (
+              <li key={idea} style={{ marginBottom: 4 }}>
+                {idea}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </motion.div>
+  );
+}
+
+export function HostApp() {
+  const [tab, setTab] = useState('discover');
+  const [activeIndex, setActiveIndex] = useState(DEFAULT_CHALLENGE_INDEX);
+  const [previewChallenge, setPreviewChallenge] = useState(null);
+  const [savedLinks, setSavedLinks] = useState(() => getSavedHostLinks());
+
+  const [hostSecret, setHostSecret] = useState(() =>
+    typeof window !== 'undefined' && window.location.hash ? window.location.hash.slice(1) : '',
+  );
+  const [playerUrl, setPlayerUrl] = useState('');
+  const [hostUrl, setHostUrl] = useState('');
+  const [view, setView] = useState('studio'); // 'studio' | 'invalid' | 'panel' | 'deleted'
+  const [busy, setBusy] = useState(false);
+  const [loadingReport, setLoadingReport] = useState(false);
+  const [error, setError] = useState(null);
+  const [record, setRecord] = useState(null);
+  const [lastChecked, setLastChecked] = useState(null);
+
+  const [copiedPlayer, setCopiedPlayer] = useState(false);
+  const [copiedHost, setCopiedHost] = useState(false);
+  const [playerFallback, setPlayerFallback] = useState('');
+  const [hostFallback, setHostFallback] = useState('');
+  const [showReceipt, setShowReceipt] = useState(true);
+
+  const active = CHALLENGES[activeIndex];
+
+  const refreshResults = useCallback(async (secretToRead) => {
+    const key = secretToRead || hostSecret;
+    if (!key) return;
+    setLoadingReport(true);
+    setError(null);
+    try {
+      const data = await postResults({ action: 'read', key });
+      const decoded = data.outcome ? data : decodeStoredRecord(data);
+      setRecord(decoded);
+      setLastChecked(new Date());
+    } catch (err) {
+      if (err.status === 404) {
+        setView('deleted');
+        setRecord(null);
+        setError({
+          message: 'This challenge was deleted or does not exist.',
+          retryable: false,
+        });
+      } else {
+        setError({
+          message:
+            err.message ||
+            'Could not reach the server. Your challenge may still exist — tap Retry refresh.',
+          retryable: true,
+        });
+      }
+    } finally {
+      setLoadingReport(false);
+    }
+  }, [hostSecret]);
+
+  const openChallenge = useCallback(
+    async (secret) => {
+      if (!secret) {
+        setHostSecret('');
+        setRecord(null);
+        setError(null);
+        setView('studio');
+        return;
+      }
+      if (!isValidToken(secret)) {
+        setHostSecret(secret);
+        setRecord(null);
+        setView('invalid');
+        return;
+      }
+      const pToken = await derivePlayerToken(secret);
+      setHostSecret(secret);
+      setPlayerUrl(`${window.location.origin}/play.html#${pToken}`);
+      setHostUrl(`${window.location.origin}/host/#${secret}`);
+      setCopiedPlayer(false);
+      setCopiedHost(false);
+      setPlayerFallback('');
+      setHostFallback('');
+      setView('panel');
+      await refreshResults(secret);
+    },
+    [refreshResults],
+  );
+
+  useEffect(() => {
+    const initial = window.location.hash ? window.location.hash.slice(1) : '';
+    if (initial) {
+      openChallenge(initial);
+    }
+    const onHash = () => {
+      const next = window.location.hash ? window.location.hash.slice(1) : '';
+      openChallenge(next);
+    };
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, [openChallenge]);
+
+  const handleCreate = async () => {
+    if (busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const secret = generateHostSecret();
+      await postResults({ action: 'create', key: secret });
+      const pToken = await derivePlayerToken(secret);
+      const updatedLinks = saveHostLinkEntry({
+        hostSecret: secret,
+        playerToken: pToken,
+        quizId: 'broke-club',
+        label: `Broke Club · ${new Date().toLocaleDateString()}`,
+      });
+      setSavedLinks(updatedLinks);
+      window.location.replace(`/host/#${secret}`);
+      await openChallenge(secret);
+    } catch (err) {
+      setError({
+        message:
+          err.status === 409
+            ? 'Challenge ID collision — tap Create again.'
+            : err.message || 'Could not create challenge. Please try again.',
+        retryable: true,
+      });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleDelete = async () => {
+    if (busy) return;
+    if (!window.confirm('Permanently delete this challenge and any shared answers? This cannot be undone.')) {
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      await postResults({ action: 'delete', key: hostSecret });
+      setSavedLinks(removeSavedHostLink(hostSecret));
+      setRecord(null);
+      setView('deleted');
+      setError(null);
+      window.history.replaceState(null, '', '/host/');
+    } catch (err) {
+      if (err.status === 404) {
+        setSavedLinks(removeSavedHostLink(hostSecret));
+        setRecord(null);
+        setView('deleted');
+        setError(null);
+        window.history.replaceState(null, '', '/host/');
+      } else {
+        setError({
+          message: err.message || 'Could not delete right now. Try again.',
+          retryable: true,
+        });
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const copyPlayer = async () => {
+    const res = await copyTextWithFallback(playerUrl);
+    if (res.copied) {
+      setCopiedPlayer(true);
+      setPlayerFallback('');
+      setTimeout(() => setCopiedPlayer(false), 2600);
+    } else {
+      setPlayerFallback(playerUrl);
+    }
+  };
+
+  const copyHost = async () => {
+    const res = await copyTextWithFallback(hostUrl);
+    if (res.copied) {
+      setCopiedHost(true);
+      setHostFallback('');
+      setTimeout(() => setCopiedHost(false), 2600);
+    } else {
+      setHostFallback(hostUrl);
+    }
+  };
+
+  const goStudio = (nextTab = 'discover') => {
+    setTab(nextTab);
+    setView('studio');
+    setError(null);
+    if (window.location.hash) {
+      window.history.pushState(null, '', '/host/');
+    }
+  };
+
+  const renderReport = () => {
+    if (loadingReport && !record) {
+      return (
+        <div className="hb-card">
+          <span className="hb-eyebrow">CHECKING VAULT…</span>
+          <p style={{ margin: 0, color: 'var(--hb-muted)' }}>Loading challenge status…</p>
+        </div>
+      );
+    }
+
+    if (error && !record) {
+      return (
+        <div className="hb-card danger">
+          <span className="hb-eyebrow">
+            <AlertTriangle size={13} /> NETWORK OR SERVER ERROR
+          </span>
+          <p style={{ margin: '4px 0 14px' }}>{error.message}</p>
+          <button type="button" className="hb-btn-secondary" onClick={() => refreshResults()}>
+            <RefreshCw size={15} /> Retry refresh
+          </button>
+        </div>
+      );
+    }
+
+    if (!record) return null;
+
+    if (!record.answers) {
+      return (
+        <motion.div
+          className="hb-card"
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+        >
+          {error && (
+            <div style={{ marginBottom: 14, padding: 12, borderRadius: 10, background: 'rgba(224,82,99,0.16)', border: '1px solid rgba(224,82,99,0.4)' }}>
+              <strong>Refresh failed:</strong> {error.message}{' '}
+              <button type="button" className="hb-btn-secondary" style={{ marginLeft: 8, padding: '5px 10px' }} onClick={() => refreshResults()}>
+                Retry refresh
+              </button>
+            </div>
+          )}
+          <span className="hb-eyebrow">STATUS · PENDING</span>
+          <h2 style={{ fontFamily: "'Playfair Display', serif", margin: '4px 0 8px' }}>
+            Waiting for the player to share
+          </h2>
+          <p style={{ margin: 0, color: 'var(--hb-muted)', fontSize: 14 }}>
+            Pending cannot distinguish whether the player link is unopened, still in progress, or if they chose to play without sharing.
+          </p>
+        </motion.div>
+      );
+    }
+
+    const outcome = record.outcome;
+    if (!outcome) {
+      return (
+        <div className="hb-card amber">
+          <span className="hb-eyebrow">LEGACY RECORD</span>
+          <p style={{ margin: 0 }}>
+            Decoded legacy record ({record.answers.length} choices), but it did not match a complete v1 run: {record.legacyWarning || 'incomplete data'}.
+          </p>
+        </div>
+      );
+    }
+
+    const analysis = analyzeSubmission(outcome);
+    const cashPct = Math.max(0, Math.min(100, Math.round((outcome.cash / STARTING_CASH) * 100)));
+    const auraPct = Math.max(8, Math.min(100, Math.round(((outcome.aura + 300) / 900) * 100)));
+    const progressPct = Math.round((outcome.answeredCount / TOTAL_QUESTIONS) * 100);
+
+    return (
+      <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.35 }}>
+        {error && (
+          <div className="hb-card danger">
+            <strong>Refresh failed:</strong> {error.message}{' '}
+            <button type="button" className="hb-btn-secondary" style={{ marginLeft: 8, padding: '5px 10px' }} onClick={() => refreshResults()}>
+              Retry refresh
+            </button>
+          </div>
+        )}
+
+        {/* Outcome HUD Card */}
+        <section className="hb-card">
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+            <span className="hb-eyebrow">
+              <Sparkles size={13} /> GAME OUTCOME · {record.quizId} v{record.quizVersion}
+            </span>
+            {record.isLegacy && <span className="hb-pill caution">LEGACY RECORD</span>}
+          </div>
+
+          <h2 style={{ fontFamily: "'Playfair Display', serif", fontSize: 'clamp(26px, 4vw, 38px)', margin: '6px 0 6px' }}>
+            {outcome.verdict}
+          </h2>
+          <p style={{ margin: '0 0 16px', color: 'var(--hb-muted)', fontSize: 14 }}>{outcome.roast}</p>
+
+          <div className="hb-hud-grid">
+            <div className="hb-hud-tile">
+              <div className="hb-hud-label">Remaining balance</div>
+              <div className="hb-hud-val">{outcome.cashFormatted}</div>
+              <div className="hb-meter-track">
+                <motion.div
+                  className={`hb-meter-fill ${outcome.bankrupt ? 'crimson' : 'teal'}`}
+                  initial={{ width: 0 }}
+                  animate={{ width: `${outcome.bankrupt ? 100 : cashPct}%` }}
+                  transition={{ duration: 0.75, ease: 'easeOut' }}
+                />
+              </div>
+            </div>
+
+            <div className="hb-hud-tile">
+              <div className="hb-hud-label">Final aura</div>
+              <div className="hb-hud-val">{outcome.aura} aura</div>
+              <div className="hb-meter-track">
+                <motion.div
+                  className="hb-meter-fill"
+                  initial={{ width: 0 }}
+                  animate={{ width: `${auraPct}%` }}
+                  transition={{ duration: 0.75, ease: 'easeOut', delay: 0.1 }}
+                />
+              </div>
+            </div>
+
+            <div className="hb-hud-tile">
+              <div className="hb-hud-label">Ending day</div>
+              <div className="hb-hud-val">Day {outcome.endDay} / 100</div>
+              <div className="hb-meter-track">
+                <motion.div
+                  className="hb-meter-fill"
+                  initial={{ width: 0 }}
+                  animate={{ width: `${outcome.endDay}%` }}
+                  transition={{ duration: 0.7, delay: 0.15 }}
+                />
+              </div>
+            </div>
+
+            <div className="hb-hud-tile">
+              <div className="hb-hud-label">Decisions made</div>
+              <div className="hb-hud-val">
+                {outcome.answeredCount} / {TOTAL_QUESTIONS}
+              </div>
+              <div className="hb-meter-track">
+                <motion.div
+                  className="hb-meter-fill teal"
+                  initial={{ width: 0 }}
+                  animate={{ width: `${progressPct}%` }}
+                  transition={{ duration: 0.7, delay: 0.2 }}
+                />
+              </div>
+            </div>
+
+            <div className="hb-hud-tile full">
+              <div className="hb-hud-label">Biggest bill</div>
+              <div className="hb-hud-val" style={{ fontSize: 19 }}>
+                {outcome.topBill.label} ({outcome.topBill.costFormatted})
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* Evidence-linked Gift Clues */}
+        <section className="hb-card">
+          <span className="hb-eyebrow">
+            <Gift size={13} /> EVIDENCE-LINKED GIFT CLUES
+          </span>
+          <h2 style={{ fontFamily: "'Playfair Display', serif", margin: '4px 0 8px' }}>
+            What their choices point toward
+          </h2>
+          <p style={{ margin: '0 0 18px', color: 'var(--hb-muted)', fontSize: 14 }}>
+            {analysis.evidenceNote}
+          </p>
+
+          {analysis.strongClues.length > 0 ? (
+            analysis.strongClues.map((clue, i) => (
+              <ClueCard key={clue.id} clue={clue} index={i} />
+            ))
+          ) : (
+            <div className="hb-card amber" style={{ marginBottom: 14 }}>
+              <strong>No strong repeated clues yet.</strong>
+              <p style={{ margin: '6px 0 0', fontSize: 14, color: 'var(--hb-muted)' }}>
+                This run did not repeat any preference category across multiple rounds. Check any single-round hints and the full itemised receipt below.
+              </p>
+            </div>
+          )}
+
+          {analysis.isolatedHints.length > 0 && (
+            <details style={{ marginTop: 12 }}>
+              <summary style={{ cursor: 'pointer', fontWeight: 700, color: 'var(--hb-gold)', padding: '6px 0' }}>
+                Isolated single-round hints ({analysis.isolatedHints.length})
+              </summary>
+              <div style={{ marginTop: 10 }}>
+                {analysis.isolatedHints.map((hint, i) => (
+                  <ClueCard key={hint.id} clue={hint} isIsolated index={i} />
+                ))}
+              </div>
+            </details>
+          )}
+
+          {(analysis.vibeNotes.length > 0 || analysis.practicalNotes.length > 0) && (
+            <div className="hb-clue-card" style={{ marginTop: 16 }}>
+              <div className="hb-eyebrow">STYLE, COLOUR & PRACTICAL NOTES</div>
+              {analysis.vibeNotes.map((n) => (
+                <p key={`${n.round}-${n.topic}`} style={{ margin: '8px 0', fontSize: 14 }}>
+                  <strong style={{ color: 'var(--hb-gold)' }}>{n.topic}:</strong> {n.label} —{' '}
+                  <span style={{ color: 'var(--hb-muted)' }}>{n.detail}</span>
+                </p>
+              ))}
+              {analysis.practicalNotes.map((p) => (
+                <p key={`practical-${p.round}`} style={{ margin: '8px 0', fontSize: 14 }}>
+                  <strong style={{ color: '#82edd4' }}>Everyday annoyance (Round {p.round}):</strong>{' '}
+                  {p.label} — <span style={{ color: 'var(--hb-muted)' }}>{p.suggestion}</span>
+                </p>
+              ))}
+            </div>
+          )}
+        </section>
+
+        {/* Itemised Decision Receipt */}
+        <section className="hb-card">
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+            <div>
+              <span className="hb-eyebrow">FULL AUDIT TRAIL</span>
+              <h2 style={{ fontFamily: "'Playfair Display', serif", margin: '4px 0 0' }}>
+                Itemised decision receipt ({outcome.steps.length})
+              </h2>
+            </div>
+            <button
+              type="button"
+              className="hb-btn-secondary"
+              onClick={() => setShowReceipt((v) => !v)}
+            >
+              {showReceipt ? 'Hide receipt' : 'Show receipt'}
+            </button>
+          </div>
+
+          <AnimatePresence initial={false}>
+            {showReceipt && (
+              <motion.div
+                initial={{ opacity: 0, height: 0 }}
+                animate={{ opacity: 1, height: 'auto' }}
+                exit={{ opacity: 0, height: 0 }}
+                style={{ overflow: 'hidden', marginTop: 14 }}
+              >
+                {outcome.steps.map((step) => (
+                  <div key={step.round} className="hb-receipt-row">
+                    <span className="hb-pill">
+                      R{step.round} · D{step.day}
+                    </span>
+                    <div>
+                      <div style={{ fontSize: 13, color: 'var(--hb-muted)' }}>{step.prompt}</div>
+                      <div style={{ fontWeight: 700, marginTop: 2 }}>{step.label}</div>
+                    </div>
+                    <div style={{ textAlign: 'right', fontFamily: "'JetBrains Mono', monospace", fontSize: 12 }}>
+                      <div style={{ color: step.cost === 0 ? '#82edd4' : 'var(--hb-gold)', fontWeight: 700 }}>
+                        {step.costFormatted}
+                      </div>
+                      <div style={{ color: 'var(--hb-muted)' }}>
+                        {step.auraDelta > 0 ? '+' : ''}
+                        {step.auraDelta} aura · {formatMoney(step.cashAfter)}
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </section>
+      </motion.div>
+    );
+  };
+
+  return (
+    <MotionConfig reducedMotion="user">
+      <div className="hb-shell">
+        <div className="hb-grain" aria-hidden="true" />
+        <div className="hb-content">
+          <header className="hb-nav">
+            <HintboxdLogo onClick={() => goStudio('discover')} />
+
+            <nav className="hb-nav-tabs" aria-label="Host navigation">
+              {[
+                { id: 'discover', label: 'Discover' },
+                { id: 'library', label: 'Quiz library' },
+                { id: 'links', label: 'My links', count: savedLinks.length },
+              ].map((item) => {
+                const isActive = view === 'studio' && tab === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className={`hb-nav-tab ${isActive ? 'active' : ''}`}
+                    onClick={() => goStudio(item.id)}
+                  >
+                    {item.label}
+                    {item.count > 0 && <span className="hb-nav-count">{item.count}</span>}
+                    {isActive && (
+                      <motion.span
+                        layoutId="host-nav-underline"
+                        className="hb-nav-underline"
+                        transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                      />
+                    )}
+                  </button>
+                );
+              })}
+            </nav>
+
+            <div className="hb-nav-right">
+              <span className="hb-badge-pill">HOST STUDIO</span>
+            </div>
+          </header>
+
+          <AnimatePresence mode="wait">
+            {view === 'studio' && tab === 'discover' && (
+              <motion.main
+                key="host-discover"
+                className="hb-hero"
+                initial={{ opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -12 }}
+                transition={{ duration: 0.28 }}
+              >
+                <motion.h1
+                  className="hb-title"
+                  initial={{ opacity: 0, y: -10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                >
+                  Pick your challenge
+                </motion.h1>
+
+                <PosterCarousel3D
+                  items={CHALLENGES}
+                  activeIndex={activeIndex}
+                  onChange={setActiveIndex}
+                />
+
+                <div className="hb-meta-block">
+                  <AnimatePresence mode="wait">
+                    <motion.div
+                      key={active.id}
+                      initial={{ opacity: 0, y: 10 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: -8 }}
+                      transition={{ duration: 0.24 }}
+                    >
+                      <p className="hb-tagline">{active.tagline}</p>
+                      <p className="hb-submeta">{active.meta}</p>
+                      <div className="hb-cta-row">
+                        {active.playable ? (
+                          <motion.button
+                            type="button"
+                            className="hb-btn-primary"
+                            disabled={busy}
+                            whileHover={{ scale: 1.04, y: -2 }}
+                            whileTap={{ scale: 0.96 }}
+                            onClick={handleCreate}
+                          >
+                            {busy ? 'Creating…' : 'Create'}
+                          </motion.button>
+                        ) : (
+                          <button type="button" className="hb-btn-primary" disabled>
+                            Coming soon
+                          </button>
+                        )}
+                        <motion.button
+                          type="button"
+                          className="hb-link-preview"
+                          whileHover={{ scale: 1.03 }}
+                          whileTap={{ scale: 0.97 }}
+                          onClick={() => setPreviewChallenge(active)}
+                        >
+                          Preview
+                        </motion.button>
+                      </div>
+                      {error && (
+                        <p style={{ color: '#ff9ba6', marginTop: 14, fontSize: 14 }}>{error.message}</p>
+                      )}
+                    </motion.div>
+                  </AnimatePresence>
+                </div>
+
+                <ArcGallery
+                  title="Play first. Pick later."
+                  subtitle="Create one private link per person. They play on a completely different BuzzFeed-style quiz site with zero hint of gifts — if they choose to share, your private report decodes every clue."
+                  onSelect={() => setPreviewChallenge(CHALLENGES[DEFAULT_CHALLENGE_INDEX])}
+                />
+              </motion.main>
+            )}
+
+            {view === 'studio' && tab === 'library' && (
+              <motion.main
+                key="host-library"
+                initial={{ opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -12 }}
+                transition={{ duration: 0.28 }}
+              >
+                <div style={{ textAlign: 'center', padding: '10px 16px 0' }}>
+                  <span className="hb-eyebrow">HOST DECKS</span>
+                  <h1 className="hb-title" style={{ marginTop: 4 }}>
+                    Quiz library
+                  </h1>
+                </div>
+
+                <div className="hb-library-grid">
+                  {CHALLENGES.map((item, idx) => (
+                    <motion.article
+                      key={item.id}
+                      className="hb-lib-card"
+                      initial={{ opacity: 0, y: 20 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ delay: idx * 0.06 }}
+                      whileHover={{ y: -6 }}
+                    >
+                      <img src={item.poster} alt={item.title} />
+                      <div className="hb-lib-body">
+                        <span className="hb-eyebrow">{item.badge}</span>
+                        <h3 style={{ margin: 0, fontFamily: "'Playfair Display', serif", fontSize: 22 }}>
+                          {item.title}
+                        </h3>
+                        <p style={{ margin: 0, fontSize: 13, color: 'var(--hb-muted)', flex: 1 }}>
+                          {item.tagline}
+                        </p>
+                        <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+                          {item.playable ? (
+                            <button
+                              type="button"
+                              className="hb-btn-primary"
+                              style={{ flex: 1, padding: '9px 12px', fontSize: 13 }}
+                              disabled={busy}
+                              onClick={handleCreate}
+                            >
+                              {busy ? 'Creating…' : 'Create'}
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              className="hb-btn-secondary"
+                              style={{ flex: 1, padding: '9px 12px', fontSize: 13 }}
+                              disabled
+                            >
+                              Soon
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            className="hb-btn-secondary"
+                            style={{ padding: '9px 12px', fontSize: 13 }}
+                            onClick={() => setPreviewChallenge(item)}
+                          >
+                            Preview
+                          </button>
+                        </div>
+                      </div>
+                    </motion.article>
+                  ))}
+                </div>
+              </motion.main>
+            )}
+
+            {view === 'studio' && tab === 'links' && (
+              <motion.main
+                key="host-links"
+                className="hb-panel-wrap"
+                initial={{ opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -12 }}
+              >
+                <span className="hb-eyebrow">LOCAL BROWSER BOOKMARKS</span>
+                <h1 className="hb-title" style={{ textAlign: 'left', marginTop: 4 }}>
+                  My links
+                </h1>
+                <p style={{ color: 'var(--hb-muted)', marginBottom: 20, fontSize: 14 }}>
+                  Challenges created in this browser appear here for convenience. Always bookmark your private host URL too — clearing browser storage clears this list.
+                </p>
+
+                {savedLinks.length === 0 ? (
+                  <div className="hb-card">
+                    <p style={{ margin: '0 0 14px', color: 'var(--hb-muted)' }}>
+                      No challenges saved in this browser yet.
+                    </p>
+                    <button type="button" className="hb-btn-primary" onClick={() => setTab('discover')}>
+                      Pick a challenge →
+                    </button>
+                  </div>
+                ) : (
+                  savedLinks.map((entry) => (
+                    <motion.div
+                      key={entry.hostSecret}
+                      className="hb-card"
+                      whileHover={{ y: -2 }}
+                      style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}
+                    >
+                      <div>
+                        <div style={{ fontWeight: 700 }}>{entry.label}</div>
+                        <div style={{ fontSize: 12, color: 'var(--hb-muted)', fontFamily: "'JetBrains Mono', monospace" }}>
+                          Created {new Date(entry.createdAt).toLocaleString()}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        className="hb-btn-primary"
+                        style={{ padding: '9px 18px', fontSize: 14 }}
+                        onClick={() => {
+                          window.location.hash = entry.hostSecret;
+                        }}
+                      >
+                        Open report →
+                      </button>
+                    </motion.div>
+                  ))
+                )}
+              </motion.main>
+            )}
+
+            {view === 'invalid' && (
+              <motion.main
+                key="host-invalid"
+                className="hb-panel-wrap"
+                initial={{ opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+              >
+                <div className="hb-card danger">
+                  <span className="hb-eyebrow">
+                    <ShieldAlert size={13} /> INVALID HOST LINK
+                  </span>
+                  <h2 style={{ fontFamily: "'Playfair Display', serif", margin: '4px 0 8px' }}>
+                    This host URL looks incomplete
+                  </h2>
+                  <p style={{ color: 'var(--hb-muted)', marginBottom: 18 }}>
+                    Check your bookmark or create a fresh challenge from Hintboxd Studio.
+                  </p>
+                  <button type="button" className="hb-btn-primary" onClick={() => goStudio('discover')}>
+                    Create a new challenge →
+                  </button>
+                </div>
+              </motion.main>
+            )}
+
+            {view === 'deleted' && (
+              <motion.main
+                key="host-deleted"
+                className="hb-panel-wrap"
+                initial={{ opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+              >
+                <div className={`hb-card ${error ? 'amber' : ''}`}>
+                  <span className="hb-eyebrow">{error ? 'NOT FOUND' : 'DELETED'}</span>
+                  <h2 style={{ fontFamily: "'Playfair Display', serif", margin: '4px 0 8px' }}>
+                    {error ? 'Challenge not found' : 'Challenge permanently deleted'}
+                  </h2>
+                  <p style={{ color: 'var(--hb-muted)', marginBottom: 18 }}>
+                    {error
+                      ? error.message
+                      : 'The challenge and any shared answers were permanently removed from the server. (Receipts already copied locally by the player are unaffected.)'}
+                  </p>
+                  <button type="button" className="hb-btn-primary" onClick={() => goStudio('discover')}>
+                    Create a new challenge →
+                  </button>
+                </div>
+              </motion.main>
+            )}
+
+            {view === 'panel' && (
+              <motion.main
+                key="host-panel"
+                className="hb-panel-wrap"
+                initial={{ opacity: 0, y: 14 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -10 }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, marginBottom: 16, flexWrap: 'wrap' }}>
+                  <button type="button" className="hb-btn-secondary" onClick={() => goStudio('discover')}>
+                    <ArrowLeft size={15} /> Back to studio
+                  </button>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                    {lastChecked && (
+                      <span style={{ fontSize: 12, color: 'var(--hb-muted)', fontFamily: "'JetBrains Mono', monospace" }}>
+                        Checked {formatTime(lastChecked)}
+                      </span>
+                    )}
+                    <motion.button
+                      type="button"
+                      className="hb-btn-primary"
+                      style={{ padding: '10px 18px', fontSize: 14 }}
+                      disabled={loadingReport}
+                      whileTap={{ scale: 0.96 }}
+                      onClick={() => refreshResults()}
+                    >
+                      <RefreshCw size={15} className={loadingReport ? 'spin' : ''} />
+                      {loadingReport ? 'Checking…' : 'Refresh results'}
+                    </motion.button>
+                  </div>
+                </div>
+
+                {/* Two Distinct Link Cards */}
+                <div className="hb-grid-2">
+                  <div className="hb-card">
+                    <span className="hb-eyebrow">1 · SEND ONLY THIS PLAYER LINK</span>
+                    <input
+                      id="player-link"
+                      className="hb-input"
+                      type="text"
+                      readOnly
+                      value={playerUrl}
+                      aria-label="Player challenge link"
+                      onFocus={(e) => e.target.select()}
+                    />
+                    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                      <motion.button
+                        type="button"
+                        className="hb-btn-primary"
+                        style={{ flex: 1, padding: '11px 16px', fontSize: 14 }}
+                        whileTap={{ scale: 0.96 }}
+                        onClick={copyPlayer}
+                      >
+                        {copiedPlayer ? <Check size={16} /> : <Copy size={16} />}
+                        {copiedPlayer ? 'Player link copied' : 'Copy player link'}
+                      </motion.button>
+                      <a
+                        href={playerUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="hb-btn-secondary"
+                        style={{ padding: '11px 12px' }}
+                        title="Open player link in new tab"
+                      >
+                        <ExternalLink size={15} />
+                      </a>
+                    </div>
+                    <CopyFallbackBox text={playerFallback} />
+                    <p style={{ margin: '10px 0 0', fontSize: 12, color: 'var(--hb-muted)' }}>
+                      Opens on a completely different pop-quiz design so your sibling never suspects Hintboxd. Suggested invite: “ediii try this 😂 let’s see who goes bankrupt first. Loser owes the other one a snack.”
+                    </p>
+                  </div>
+
+                  <div className="hb-card amber">
+                    <span className="hb-eyebrow">
+                      <KeyRound size={12} /> 2 · KEEP THIS PRIVATE HOST LINK
+                    </span>
+                    <p style={{ margin: '8px 0 12px', fontSize: 13, color: 'var(--hb-muted)' }}>
+                      Bookmark this URL privately. Anyone with the host link can view or delete the report — losing it means losing access.
+                    </p>
+                    <motion.button
+                      type="button"
+                      className="hb-btn-secondary"
+                      style={{ width: '100%' }}
+                      whileTap={{ scale: 0.97 }}
+                      onClick={copyHost}
+                    >
+                      {copiedHost ? <Check size={16} /> : <Copy size={16} />}
+                      {copiedHost ? 'Private host link copied' : 'Copy private host link (keep secret)'}
+                    </motion.button>
+                    <CopyFallbackBox text={hostFallback} />
+                  </div>
+                </div>
+
+                {renderReport()}
+
+                <div className="hb-card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+                  <div>
+                    <div style={{ fontWeight: 700, fontSize: 14 }}>Done with this challenge?</div>
+                    <div style={{ fontSize: 12, color: 'var(--hb-muted)' }}>
+                      Permanently erases this invitation and any submitted answers from storage.
+                    </div>
+                  </div>
+                  <motion.button
+                    type="button"
+                    className="hb-btn-danger"
+                    disabled={busy}
+                    whileTap={{ scale: 0.96 }}
+                    onClick={handleDelete}
+                  >
+                    <Trash2 size={15} /> {busy ? 'Deleting…' : 'Delete challenge & answers'}
+                  </motion.button>
+                </div>
+              </motion.main>
+            )}
+          </AnimatePresence>
+
+          <PreviewModal
+            challenge={previewChallenge}
+            onClose={() => setPreviewChallenge(null)}
+            actionLabel={busy ? 'Creating…' : 'Create Broke Club challenge →'}
+            onAction={() => {
+              setPreviewChallenge(null);
+              handleCreate();
+            }}
+          />
+        </div>
+      </div>
+    </MotionConfig>
+  );
+}

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash, randomBytes } from 'node:crypto';
 import { createResultsHandler } from '../netlify/functions/results.mjs';
-import { simulateStrategy } from '../public/lib/broke-club-v1.js';
+import { simulateStrategy } from '../src/lib/broke-club-v1.js';
 
 function makeHostSecret() {
   return randomBytes(32).toString('hex');

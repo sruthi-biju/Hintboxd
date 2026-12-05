@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Hintboxd · Pick Your Challenge</title>
+  <script>
+    // Preserve legacy /#H host bookmarks without moving secrets into query params.
+    (function () {
+      var hash = location.hash ? location.hash.slice(1) : '';
+      if (/^[a-f0-9]{64}$/.test(hash)) {
+        location.replace('/host/#' + hash);
+      }
+    })();
+  </script>
+</head>
+<body>
+  <div id="root"></div>
+  <script type="module" src="/src/main-home.jsx"></script>
+</body>
+</html>

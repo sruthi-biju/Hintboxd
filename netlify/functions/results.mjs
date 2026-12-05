@@ -1,12 +1,12 @@
 import { getStore } from '@netlify/blobs';
 import { createHash } from 'node:crypto';
-import { QUIZ_ID, QUIZ_VERSION, replayRun } from '../../public/lib/broke-club-v1.js';
+import { QUIZ_ID, QUIZ_VERSION, replayRun } from '../../src/lib/broke-club-v1.js';
 import {
   buildSubmittedRecord,
   createChallengeRecord,
   decodeStoredRecord,
   isValidToken,
-} from '../../public/lib/record-codec.js';
+} from '../../src/lib/record-codec.js';
 
 const ALLOWED_ACTIONS = new Set(['create', 'read', 'send', 'delete']);
 const MAX_BODY_BYTES = 16 * 1024;

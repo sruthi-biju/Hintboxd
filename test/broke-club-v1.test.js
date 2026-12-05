@@ -15,7 +15,7 @@ import {
   getVerdict,
   replayRun,
   simulateStrategy,
-} from '../public/lib/broke-club-v1.js';
+} from '../src/lib/broke-club-v1.js';
 
 test('v1 question bank snapshot is frozen with 30 questions and 4 options each', () => {
   assert.equal(QUIZ_ID, 'broke-club');

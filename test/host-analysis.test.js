@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { QUESTIONS, replayRun, simulateStrategy } from '../public/lib/broke-club-v1.js';
-import { analyzeSubmission } from '../public/lib/host-analysis.js';
+import { QUESTIONS, replayRun, simulateStrategy } from '../src/lib/broke-club-v1.js';
+import { analyzeSubmission } from '../src/lib/host-analysis.js';
 
 function makeFullRun(overrides = {}) {
   // Default to roast/low-signal picks where possible, then apply overrides

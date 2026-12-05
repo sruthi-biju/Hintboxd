@@ -217,3 +217,11 @@ All P0 engineering items in Section 9 have been implemented in the repository wi
 **Pending live checks (not yet run against production Netlify):**
 - Live Netlify Blobs deployment smoke test (create, play, consent, send, read, redeploy persistence, delete) on HTTPS.
 - Interactive visual inspection in real mobile browsers (Chrome DevTools remote debugging was unavailable in this environment).
+
+## 14. Dual-world React + Framer Motion UI/UX overhaul (5 December 2026)
+
+Upgraded the frontend to a Vite multi-page React + Framer Motion architecture while keeping 100% of the frozen `broke-club` v1 logic, API contract, token model, and P0 tests intact:
+
+- **Hintboxd dark cinema studio (`/` & `/host/`):** Deep obsidian palette (`#0c1018`), vintage italic **Hintboxd** animated logo, `Discover` / `Quiz library` / `My links` tabs with spring `layoutId` underline, interactive 3D cover-flow poster carousel with 5 custom vintage pulp book-cover illustrations (`public/posters/*.jpg` — `Broke Club` live playable v1, plus preview-only upcoming decks), curved radial arc showcase, interactive preview modal, and animated Host Report HUD bars + clue strength meters.
+- **Completely separate QuizPop! BuzzFeed-style player site (`/play.html` & `/play.html#P`):** Bright graph-paper cream canvas, scalloped cherry-red & bubblegum-pink header, candy-striped progress bar, spring-animated rolling cash & aura counter with floating delta popups, pastel 2×2 BuzzFeed choice cards with tactile tilt/press animations, rubber-stamp reaction screens, and celebratory confetti verdict.
+- **Verified build isolation:** `npm run build` outputs separate bundles to `dist/` (`netlify.toml` updated to `command = "npm run build"`, `publish = "dist"`). Automated bundle guardrails verify `dist/play.html` and all referenced JS/CSS chunks contain zero Hintboxd branding, host report logic, or gift/birthday/wishlist copy. `npm test` passes 22/22 tests.
