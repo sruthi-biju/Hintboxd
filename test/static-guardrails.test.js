@@ -64,8 +64,25 @@ test('built dist/play.html and all of its JS/CSS chunks are completely isolated 
   }
 });
 
-test('host entry has noindex and duplicate public/questions.js stays removed', () => {
+test('host entry has noindex, global copy has no regional Malayalam words, and hero hint is removed', () => {
   const hostHtml = fs.readFileSync('host/index.html', 'utf8');
   assert.match(hostHtml, /noindex,\s*nofollow/i);
   assert.equal(fs.existsSync('public/questions.js'), false, 'Duplicate public/questions.js should remain removed');
+
+  const srcFiles = [
+    'src/hintboxd/GiftHero.jsx',
+    'src/hintboxd/HowItWorksTutorial.jsx',
+    'src/hintboxd/HostApp.jsx',
+    'src/hintboxd/ClueArcShowcase.jsx',
+    'src/hintboxd/HintboxdFooter.jsx',
+    'src/lib/broke-club-v1.js',
+    'src/lib/host-analysis.js',
+    'src/quizpop/QuizPopApp.jsx',
+  ];
+  for (const file of srcFiles) {
+    const text = fs.readFileSync(file, 'utf8');
+    assert.doesNotMatch(text, /\bamma\b|\bedi+\b/i, `${file} must not contain regional Malayalam words`);
+  }
+  const hero = fs.readFileSync('src/hintboxd/GiftHero.jsx', 'utf8');
+  assert.doesNotMatch(hero, /scatter gold dust/i, 'Hero helper text should be removed');
 });

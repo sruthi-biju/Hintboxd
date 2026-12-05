@@ -10,7 +10,7 @@ export const TOTAL_QUESTIONS = 30;
 const RAW_QUESTIONS = `Your bank confirms the money is real. First move?|📸 Screenshot it|🏝️ Buy an island|🍗 Order a feast|🚘 Supercar convoy
 Pick your new headquarters.|🌊 Beach villa|🌿 Garden cottage|🌃 City penthouse|🛏️ Same room, better lock
 One bedroom upgrade. Go.|🌌 Galaxy ceiling|🧸 Giant plush pile|🎮 Gaming den|📚 Window reading nook
-Amma asks where the money came from.|🤐 Change the subject|🎤 Press conference|📱 Show the SMS|🎬 Produce a documentary
+Mom asks where the money came from.|🤐 Change the subject|🎤 Press conference|📱 Show the SMS|🎬 Produce a documentary
 Your phone dies at 2%. What hurts most?|🎧 Music cut off|📷 Lost the shot|🕹️ Lost my streak|💬 Mid-gossip blackout
 Buy a business you would actually visit.|☕ Cat café|🎢 Theme park|📖 Bookshop|👟 Sneaker store
 A film crew follows you around. Pick your uniform.|🖤 All black|🧢 Oversized streetwear|🌷 Soft pastels|✨ Full red carpet
@@ -97,7 +97,7 @@ export function getReaction(questionIndex, choiceIndex, cost, auraDelta) {
 }
 
 export function getVerdict(cash) {
-  if (cash <= 0) return 'Calling Amma for money';
+  if (cash <= 0) return 'Calling Mom for money';
   if (cash > 70000) return 'Family finance minister';
   if (cash > 30000) return 'Rich with supervision';
   return 'One bad brunch from bankruptcy';
@@ -105,7 +105,7 @@ export function getVerdict(cash) {
 
 export function getRoast(topBill) {
   if (topBill && topBill.cost > 0) {
-    return `Imagine explaining “${topBill.label}” to Amma while she reuses ice cream tubs.`;
+    return `Imagine explaining “${topBill.label}” to Mom while she reuses ice cream tubs.`;
   }
   return 'Even the calculator got bored.';
 }

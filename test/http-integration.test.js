@@ -134,7 +134,7 @@ test('HTTP integration: built dist/ routes, poster assets, and end-to-end API fl
     const submitted = await (await post({ action: 'read', key: hostKey })).json();
     assert.equal(submitted.status, 'submitted');
     assert.equal(submitted.outcome.endDay, 45);
-    assert.equal(submitted.outcome.verdict, 'Calling Amma for money');
+    assert.equal(submitted.outcome.verdict, 'Calling Mom for money');
 
     assert.equal((await post({ action: 'delete', key: hostKey })).status, 200);
     assert.equal((await post({ action: 'read', key: hostKey })).status, 404);

@@ -16,8 +16,7 @@ import {
 } from 'lucide-react';
 import { copyTextWithFallback } from '../lib/client-utils.js';
 
-const SUGGESTED_INVITE =
-  'ediii try this 😂 let’s see who goes bankrupt first. Loser owes the other one a snack.';
+const SUGGESTED_INVITE = 'yo, lemme know what you get in this 😂';
 
 const TUTORIAL_STEPS = [
   {
@@ -25,16 +24,16 @@ const TUTORIAL_STEPS = [
     short: 'Create a disguise',
     eyebrow: 'STEP 01 · PICK YOUR DECOY',
     title: 'Mint a one-person secret link',
-    body: 'Choose a playful disguise quiz like Broke Club and click Create. Hintboxd generates two separate cryptographic links: a public player link for your loved one, and a private host dossier URL just for you.',
+    body: 'Pick any disguise quiz from the Hintboxd library and click Create. We generate two separate cryptographic links: a public player link to send to your loved one, and a private host dossier URL just for you.',
     bullets: [
-      'Create one fresh link per person (and a separate one if you want to play too).',
-      'Bookmark your private host URL immediately — no account or password required.',
+      'Create one fresh link per person (and a separate one if you want to try the quiz yourself).',
+      'Bookmark your private host URL right away — no account or password required.',
       'Your host secret never leaves your URL fragment and can never be guessed from the player link.',
     ],
     visualTag: 'TWO SEPARATE LINKS',
     visualLines: [
-      { label: 'Send to them', value: '/play.html#a8f2… (QuizPop! decoy)', tone: 'rose' },
-      { label: 'Keep private', value: '/host/#91c4… (Your Gift Dossier)', tone: 'gold' },
+      { label: 'Send to them', value: '/play.html#a8f2… (Decoy quiz link)', tone: 'rose' },
+      { label: 'Keep private', value: '/host/#91c4… (Your Gift Guide Dossier)', tone: 'gold' },
     ],
   },
   {
@@ -42,16 +41,16 @@ const TUTORIAL_STEPS = [
     short: 'Send the decoy',
     eyebrow: 'STEP 02 · KEEP THE SURPRISE',
     title: 'They land on a completely different website',
-    body: 'When they open the player link, they never see Hintboxd. They see QuizPop! — a bright, playful BuzzFeed-style quiz about blowing ₹100 crore in 100 days. Zero gift copy, zero wishlists, zero suspicion.',
+    body: 'When they open the player link, they never see Hintboxd. They land on QuizPop! — a bright, playful BuzzFeed-style quiz site with zero gift copy, zero wishlists, and zero suspicion.',
     bullets: [
-      'Frame it as friendly sibling or friend rivalry so tapping through feels effortless.',
-      'Even if they inspect the page, there is zero mention of Hintboxd or gift clues in the player bundle.',
-      'No typing, sign-up, or personal questions — just 30 rapid, funny tap choices.',
+      'Drop it casually in chat like any fun quiz you want to compare results on.',
+      'Even if they inspect the page, there is zero mention of Hintboxd or gift clues anywhere in the player bundle.',
+      'No typing, sign-up, or awkward personal questions — just quick, entertaining tap choices.',
     ],
     visualTag: 'WHAT THEY EXPERIENCE',
     visualLines: [
-      { label: 'Site look', value: 'QuizPop! · Bright pastel pop-quiz magazine', tone: 'rose' },
-      { label: 'Hook', value: '“₹100 crore. How fast can you go broke?”', tone: 'gold' },
+      { label: 'Site look', value: 'QuizPop! · Bright pop-quiz magazine', tone: 'rose' },
+      { label: 'Experience', value: 'Fast, funny hypothetical choices & playful reactions', tone: 'gold' },
       { label: 'Gift mention', value: 'None — 0% surprise leakage', tone: 'mint' },
     ],
     showInviteHelper: true,
@@ -60,35 +59,35 @@ const TUTORIAL_STEPS = [
     num: '03',
     short: 'Optional share',
     eyebrow: 'STEP 03 · BUILT ON TRUST',
-    title: 'They see their verdict first — sharing is their choice',
-    body: 'At the end of the quiz, they immediately get their verdict, remaining cash, aura, biggest bill, and Amma roast locally on their device. Then they can optionally tap Share all choices with challenger, or Play without sharing.',
+    title: 'They see their result first — sharing is their choice',
+    body: 'At the end of the quiz, they immediately get their fun result card, score breakdown, and playful roast locally on their device. Then they can optionally tap Share all choices with challenger, or Play without sharing.',
     bullets: [
-      'Scores are never locked behind sharing and nothing is sent silently in the background.',
+      'Results are never locked behind sharing and nothing is sent silently in the background.',
       'Plain-language disclosure tells them what sharing sends (choices only, no name or account).',
       'Each invite records at most one submission — rematches never overwrite their first run.',
     ],
     visualTag: 'PLAYER CONSENT FLOW',
     visualLines: [
-      { label: 'Verdict', value: 'Shown locally before any network request', tone: 'mint' },
-      { label: 'Choices', value: 'Share with challenger · OR · Play without sharing', tone: 'gold' },
+      { label: 'Result card', value: 'Shown locally before any network request', tone: 'mint' },
+      { label: 'Their choice', value: 'Share with challenger · OR · Play without sharing', tone: 'gold' },
     ],
   },
   {
     num: '04',
-    short: 'Unwrap clues',
+    short: 'Unwrap gift guide',
     eyebrow: 'STEP 04 · PICK A THOUGHTFUL GIFT',
-    title: 'Decode repeated clues, colours & what to check',
-    body: 'Open your private host link and tap Refresh results. Hintboxd highlights repeated preference clues across multiple rounds, separates free preference picks from cash-saving strategy picks, and shows every decision in an itemised receipt.',
+    title: 'Get a complete beginner-friendly gift picking guide',
+    body: 'Open your private host link and tap Refresh results. Hintboxd turns their answers into a full gift-picking guide: personality archetype, ranked interest predictions, budget-tiered gift ideas, ready-made bundle combos, colour & style cues, and what to check before buying.',
     bullets: [
-      'Every gift idea links back to the exact quiz choices that triggered it.',
-      'Flags competing explanations (e.g., “picked because it was the cheapest option”) and checks like “make sure they don’t already own one”.',
-      'Once you’ve chosen the gift, delete the dossier permanently in one click.',
+      'Every prediction links directly back to the exact quiz choices behind it.',
+      'Flags competing explanations (e.g., strategy picks vs. true preferences) and practical checks like avoiding duplicates.',
+      'Once you have picked the gift, delete the dossier permanently in one click.',
     ],
-    visualTag: 'EXAMPLE UNWRAPPED CLUE',
+    visualTag: 'INSIDE YOUR GIFT GUIDE',
     visualLines: [
-      { label: 'Strong clue', value: 'Photography & memories (2 free rounds + outing)', tone: 'mint' },
-      { label: 'Style cue', value: 'Jet colour: 🌲 Forest green · Flex: 🫶 Someone remembered', tone: 'gold' },
-      { label: 'Starting point', value: 'Mini photo album of shared memories or instant film packs', tone: 'rose' },
+      { label: 'Personality & vibe', value: 'Gifting archetype, colour direction & wrapping tips', tone: 'gold' },
+      { label: 'Ranked predictions', value: 'Small, mid-range, statement & experience gift tiers', tone: 'mint' },
+      { label: 'Ready combos', value: 'Curated bundle recipes + beginner pre-buy checklist', tone: 'rose' },
     ],
   },
 ];
@@ -124,11 +123,10 @@ export function HowItWorksTutorial({ onCreateNow, onOpenDecks, busy }) {
           How Hintboxd works
         </h1>
         <p className="hb-section-sub">
-          Four simple steps to secretly uncover what your loved one actually wants — disguised as a fun quiz they’ll genuinely enjoy playing.
+          Four simple steps to secretly uncover what your loved one actually wants — disguised as a fun quiz they will genuinely enjoy playing.
         </p>
       </div>
 
-      {/* Stepper Pill Bar */}
       <div className="hb-stepper" role="tablist" aria-label="Tutorial steps">
         {TUTORIAL_STEPS.map((item, idx) => {
           const active = idx === stepIdx;
@@ -148,7 +146,6 @@ export function HowItWorksTutorial({ onCreateNow, onOpenDecks, busy }) {
         })}
       </div>
 
-      {/* Interactive Tutorial Stage Card */}
       <div className="hb-tutorial-stage">
         <AnimatePresence mode="wait">
           <motion.div
@@ -159,7 +156,6 @@ export function HowItWorksTutorial({ onCreateNow, onOpenDecks, busy }) {
             exit={{ opacity: 0, x: -24 }}
             transition={{ type: 'spring', stiffness: 300, damping: 28 }}
           >
-            {/* Left: Explanation & Tips */}
             <div className="hb-tutorial-copy">
               <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 10 }}>
                 <div className="hb-wax-seal-inline">{step.num}</div>
@@ -198,7 +194,6 @@ export function HowItWorksTutorial({ onCreateNow, onOpenDecks, busy }) {
               )}
             </div>
 
-            {/* Right: Cohesive Dark Atelier Preview Frame */}
             <div className="hb-tutorial-visual">
               <div className="hb-visual-frame">
                 <div className="hb-visual-bar">
@@ -229,7 +224,6 @@ export function HowItWorksTutorial({ onCreateNow, onOpenDecks, busy }) {
           </motion.div>
         </AnimatePresence>
 
-        {/* Prev / Next Controls */}
         <div className="hb-tutorial-nav">
           <button
             type="button"
@@ -269,7 +263,6 @@ export function HowItWorksTutorial({ onCreateNow, onOpenDecks, busy }) {
         </div>
       </div>
 
-      {/* Golden Rules / Quick Reference Grid */}
       <div className="hb-rules-grid">
         <div className="hb-rule-card">
           <EyeOff size={18} />

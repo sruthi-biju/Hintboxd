@@ -68,19 +68,20 @@ function ClueCard({ clue, isIsolated = false, index = 0 }) {
       className="hb-clue-card"
       initial={{ opacity: 0, y: 18 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.35, delay: index * 0.07 }}
+      transition={{ duration: 0.35, delay: index * 0.06 }}
     >
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-        <span className={`hb-pill ${isIsolated ? 'caution' : 'free'}`}>
-          {isIsolated
-            ? 'SINGLE HINT'
-            : `${clue.evidenceCount} CLUE${clue.evidenceCount === 1 ? '' : 'S'} · ${clue.distinctContexts} CONTEXTS`}
-        </span>
-        {!isIsolated && (
-          <span style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: 11, color: 'var(--hb-gold)' }}>
-            CONFIDENCE {clue.score}
+        <div>
+          <span className={`hb-pill ${isIsolated ? 'caution' : 'free'}`}>
+            {clue.confidenceLabel || (isIsolated ? 'EMERGING HINT' : 'STRONG MATCH')}
           </span>
-        )}
+          <span className="hb-pill">
+            {clue.evidenceCount} CLUE{clue.evidenceCount === 1 ? '' : 'S'} · {clue.distinctContexts} CONTEXT{clue.distinctContexts === 1 ? '' : 'S'}
+          </span>
+        </div>
+        <span style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: 11, color: 'var(--hb-gold)' }}>
+          SIGNAL {clue.score}
+        </span>
       </div>
 
       <h3 style={{ fontFamily: "'Playfair Display', serif", fontSize: 23, margin: '10px 0 6px' }}>
@@ -89,56 +90,80 @@ function ClueCard({ clue, isIsolated = false, index = 0 }) {
       <p style={{ margin: '0 0 10px', color: 'var(--hb-cream)', fontSize: 14 }}>{clue.whyItFits}</p>
 
       {!isIsolated && (
-        <div className="hb-meter-track" aria-hidden="true" style={{ marginBottom: 12 }}>
+        <div className="hb-meter-track" aria-hidden="true" style={{ marginBottom: 14 }}>
           <motion.div
             className="hb-meter-fill teal"
             initial={{ width: 0 }}
             animate={{ width: `${strengthPct}%` }}
-            transition={{ duration: 0.7, ease: 'easeOut', delay: 0.12 + index * 0.08 }}
+            transition={{ duration: 0.7, ease: 'easeOut', delay: 0.1 + index * 0.06 }}
           />
         </div>
       )}
 
-      <div>
-        {clue.evidence.map((ev) => (
-          <div key={`${ev.round}-${ev.label}`} className="hb-evidence-row">
-            <div>
-              <strong>{ev.label}</strong>{' '}
-              <span className={`hb-pill ${ev.isFreeRound ? 'free' : ''}`}>
-                {ev.isFreeRound ? 'FREE ROUND' : ev.costFormatted}
-              </span>
-              {ev.isCheapestInRound && <span className="hb-pill caution">CHEAPEST PICK</span>}
-            </div>
-            <div style={{ fontSize: 12, color: 'var(--hb-muted)', marginTop: 3 }}>
-              Round {ev.round} (Day {ev.day}): {ev.prompt}
-            </div>
+      {/* Tiered Beginner Gift Blueprints */}
+      {clue.tiers && (
+        <div className="hb-tier-grid">
+          <div className="hb-tier-box">
+            <span className="hb-tier-label">Small & easy win</span>
+            <p>{clue.tiers.small}</p>
           </div>
-        ))}
-      </div>
+          <div className="hb-tier-box">
+            <span className="hb-tier-label">Everyday upgrade</span>
+            <p>{clue.tiers.medium}</p>
+          </div>
+          <div className="hb-tier-box">
+            <span className="hb-tier-label">Statement / big gift</span>
+            <p>{clue.tiers.statement}</p>
+          </div>
+          <div className="hb-tier-box">
+            <span className="hb-tier-label">Zero-clutter experience</span>
+            <p>{clue.tiers.experience}</p>
+          </div>
+        </div>
+      )}
 
-      <p style={{ margin: '12px 0 6px', fontSize: 13, color: 'var(--hb-muted)' }}>
-        <strong style={{ color: 'var(--hb-cream)' }}>Competing explanation: </strong>
-        {clue.competingExplanation}
-      </p>
+      {clue.tiers && (
+        <div className="hb-tier-notes">
+          <p>
+            <strong style={{ color: '#82edd4' }}>Safe bonus add-on: </strong>
+            {clue.tiers.safeAddOn}
+          </p>
+          <p>
+            <strong style={{ color: '#ff9ba6' }}>What to avoid: </strong>
+            {clue.tiers.avoid}
+          </p>
+        </div>
+      )}
 
-      {!isIsolated && (
-        <>
-          <p style={{ margin: '0 0 10px', fontSize: 13, color: 'var(--hb-muted)' }}>
+      <details style={{ marginTop: 12 }}>
+        <summary style={{ cursor: 'pointer', fontSize: 13, fontWeight: 700, color: 'var(--hb-gold)' }}>
+          See exact quiz evidence ({clue.evidence.length}) & checks before buying
+        </summary>
+        <div style={{ marginTop: 10 }}>
+          {clue.evidence.map((ev) => (
+            <div key={`${ev.round}-${ev.label}`} className="hb-evidence-row">
+              <div>
+                <strong>{ev.label}</strong>{' '}
+                <span className={`hb-pill ${ev.isFreeRound ? 'free' : ''}`}>
+                  {ev.isFreeRound ? 'FREE ROUND' : ev.costFormatted}
+                </span>
+                {ev.isCheapestInRound && <span className="hb-pill caution">CHEAPEST PICK</span>}
+              </div>
+              <div style={{ fontSize: 12, color: 'var(--hb-muted)', marginTop: 3 }}>
+                Round {ev.round} (Day {ev.day}): {ev.prompt}
+              </div>
+            </div>
+          ))}
+          <p style={{ margin: '10px 0 6px', fontSize: 13, color: 'var(--hb-muted)' }}>
+            <strong style={{ color: 'var(--hb-cream)' }}>Competing explanation: </strong>
+            {clue.competingExplanation}
+          </p>
+          <p style={{ margin: 0, fontSize: 13, color: 'var(--hb-muted)' }}>
             <strong style={{ color: 'var(--hb-cream)' }}>Before buying: </strong>
             {clue.whatToCheck}
           </p>
-          <div className="hb-eyebrow" style={{ marginTop: 10 }}>
-            <Gift size={12} /> THOUGHTFUL GIFT STARTING POINTS
-          </div>
-          <ul style={{ margin: '4px 0 0', paddingLeft: 18, fontSize: 14, lineHeight: 1.55 }}>
-            {clue.ideas.map((idea) => (
-              <li key={idea} style={{ marginBottom: 4 }}>
-                {idea}
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
+        </div>
+      </details>
     </motion.div>
   );
 }
@@ -415,13 +440,85 @@ export function HostApp() {
           </div>
         )}
 
-        {/* Gift Clues FIRST — because gift discovery is the core purpose! */}
+        {/* 1. Beginner Gift-Picking Guide Header & Personality Archetype */}
+        {analysis.profile && (
+          <section className="hb-card amber">
+            <span className="hb-eyebrow">
+              <Gift size={13} /> YOUR BEGINNER GIFT-PICKING GUIDE
+            </span>
+            <h2 style={{ fontFamily: "'Playfair Display', serif", fontSize: 'clamp(26px, 4vw, 38px)', margin: '6px 0 8px' }}>
+              {analysis.profile.archetype}
+            </h2>
+            <p style={{ margin: '0 0 14px', color: 'var(--hb-cream)', fontSize: 15, lineHeight: 1.6 }}>
+              {analysis.profile.summary}
+            </p>
+
+            <div className="hb-profile-grid">
+              <div className="hb-profile-box">
+                <span className="hb-tier-label">How to wrap & present it</span>
+                <p>{analysis.profile.wrappingTip}</p>
+              </div>
+              <div className="hb-profile-box">
+                <span className="hb-tier-label">How to read their quiz choices</span>
+                <p>{analysis.profile.strategyRead}</p>
+              </div>
+            </div>
+
+            {analysis.profile.colourCue && (
+              <div className="hb-colour-bar">
+                <span
+                  className="hb-colour-swatch"
+                  style={{ background: analysis.profile.colourCue.swatch }}
+                  aria-hidden="true"
+                />
+                <div>
+                  <strong>Colour cue: {analysis.profile.colourCue.name}</strong>
+                  <div style={{ fontSize: 13, color: 'var(--hb-muted)' }}>
+                    {analysis.profile.colourCue.tip}
+                  </div>
+                </div>
+              </div>
+            )}
+          </section>
+        )}
+
+        {/* 2. Ready-Made Beginner Gift Bundle Recipes */}
+        {analysis.bundles && analysis.bundles.length > 0 && (
+          <section className="hb-card">
+            <span className="hb-eyebrow">
+              <Sparkles size={13} /> READY-MADE GIFT BUNDLE RECIPES
+            </span>
+            <h2 style={{ fontFamily: "'Playfair Display', serif", margin: '4px 0 8px' }}>
+              Easy combos you can put together today
+            </h2>
+            <p style={{ margin: '0 0 16px', color: 'var(--hb-muted)', fontSize: 14 }}>
+              Not sure where to start? Combine a main piece, a colour/practical add-on, and a personal touch using these tailored recipes.
+            </p>
+
+            <div className="hb-bundle-grid">
+              {analysis.bundles.map((bundle) => (
+                <div key={bundle.id} className="hb-bundle-card">
+                  <span className="hb-pill free">{bundle.badge}</span>
+                  <h3>{bundle.title}</h3>
+                  <ul>
+                    {bundle.items.map((item) => (
+                      <li key={item}>{item}</li>
+                    ))}
+                  </ul>
+                  <p className="hb-bundle-why">{bundle.whyItWorks}</p>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {/* 3. All Ranked Gift Predictions & Budget Tiers */}
         <section className="hb-card">
           <span className="hb-eyebrow">
-            <Gift size={13} /> UNWRAPPED GIFT CLUES
+            <Gift size={13} /> ALL GIFT PREDICTIONS & BUDGET TIERS
           </span>
-          <h2 style={{ fontFamily: "'Playfair Display', serif", fontSize: 'clamp(26px, 4vw, 36px)', margin: '4px 0 8px' }}>
-            What they might actually love
+          <h2 style={{ fontFamily: "'Playfair Display', serif", fontSize: 'clamp(24px, 3.8vw, 34px)', margin: '4px 0 8px' }}>
+            Every interest clue their quiz uncovered
           </h2>
           <p style={{ margin: '0 0 18px', color: 'var(--hb-muted)', fontSize: 14 }}>
             {analysis.evidenceNote}
@@ -433,29 +530,27 @@ export function HostApp() {
             ))
           ) : (
             <div className="hb-card amber" style={{ marginBottom: 14 }}>
-              <strong>No strong repeated clues yet.</strong>
+              <strong>No repeated multi-round clues yet.</strong>
               <p style={{ margin: '6px 0 0', fontSize: 14, color: 'var(--hb-muted)' }}>
-                This run did not repeat any preference category across multiple rounds. Check any isolated hints and the full itemised receipt below.
+                This run did not repeat a single hobby category across multiple rounds. Explore the emerging hints, ready-made backup combo, and full itemised receipt below.
               </p>
             </div>
           )}
 
           {analysis.isolatedHints.length > 0 && (
-            <details style={{ marginTop: 12 }}>
-              <summary style={{ cursor: 'pointer', fontWeight: 700, color: 'var(--hb-gold)', padding: '6px 0' }}>
-                Isolated single-round hints ({analysis.isolatedHints.length})
-              </summary>
-              <div style={{ marginTop: 10 }}>
-                {analysis.isolatedHints.map((hint, i) => (
-                  <ClueCard key={hint.id} clue={hint} isIsolated index={i} />
-                ))}
-              </div>
-            </details>
+            <div style={{ marginTop: 18 }}>
+              <span className="hb-eyebrow" style={{ marginBottom: 10 }}>
+                BONUS & EMERGING HINTS ({analysis.isolatedHints.length})
+              </span>
+              {analysis.isolatedHints.map((hint, i) => (
+                <ClueCard key={hint.id} clue={hint} isIsolated index={i} />
+              ))}
+            </div>
           )}
 
           {(analysis.vibeNotes.length > 0 || analysis.practicalNotes.length > 0) && (
             <div className="hb-clue-card" style={{ marginTop: 16 }}>
-              <div className="hb-eyebrow">STYLE, COLOUR & PRACTICAL NOTES</div>
+              <div className="hb-eyebrow">STYLE, COLOUR & EVERYDAY PROBLEM-SOLVER NOTES</div>
               {analysis.vibeNotes.map((n) => (
                 <p key={`${n.round}-${n.topic}`} style={{ margin: '8px 0', fontSize: 14 }}>
                   <strong style={{ color: 'var(--hb-gold)' }}>{n.topic}:</strong> {n.label} —{' '}
@@ -468,6 +563,19 @@ export function HostApp() {
                   {p.label} — <span style={{ color: 'var(--hb-muted)' }}>{p.suggestion}</span>
                 </p>
               ))}
+            </div>
+          )}
+
+          {analysis.beginnerChecklist && analysis.beginnerChecklist.length > 0 && (
+            <div className="hb-clue-card" style={{ marginTop: 14 }}>
+              <div className="hb-eyebrow">BEGINNER PRE-BUY CHECKLIST</div>
+              <ul style={{ margin: '8px 0 0', paddingLeft: 18, fontSize: 14, lineHeight: 1.6, color: 'var(--hb-cream)' }}>
+                {analysis.beginnerChecklist.map((item) => (
+                  <li key={item} style={{ marginBottom: 5 }}>
+                    {item}
+                  </li>
+                ))}
+              </ul>
             </div>
           )}
         </section>
@@ -1028,7 +1136,7 @@ export function HostApp() {
                     </div>
                     <CopyFallbackBox text={playerFallback} />
                     <p style={{ margin: '10px 0 0', fontSize: 12, color: 'var(--hb-muted)' }}>
-                      Opens on <strong>QuizPop!</strong> (a bright BuzzFeed-style quiz with zero mention of Hintboxd or gifts). Suggested message: “ediii try this 😂 let’s see who goes bankrupt first. Loser owes the other one a snack.”
+                      Opens on <strong>QuizPop!</strong> (a bright BuzzFeed-style quiz with zero mention of Hintboxd or gifts). Suggested message: “yo, lemme know what you get in this 😂”
                     </p>
                   </div>
 

@@ -241,7 +241,6 @@ export function GiftHero({ onCreateNow, onOpenTutorial, onScrollDecks, busy }) {
           onTouchEnd={() => {
             pointerRef.current.active = false;
           }}
-          title="Hover or tap to scatter gold foil dust"
         >
           <h1 className={reducedMotion ? 'hb-dust-fallback' : 'sr-only'}>HINTBOXD</h1>
           {!reducedMotion && <canvas ref={canvasRef} className="hb-dust-canvas" aria-hidden="true" />}
@@ -255,15 +254,6 @@ export function GiftHero({ onCreateNow, onOpenTutorial, onScrollDecks, busy }) {
         >
           Hintboxd is a gift discovery platform disguised as fun, shareable quizzes — helping you secretly figure out what someone actually wants without spoiling the surprise.
         </motion.p>
-
-        <motion.div
-          className="hb-hero-hint-tag"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          transition={{ delay: 0.35 }}
-        >
-          Hover or tap the title to scatter gold dust
-        </motion.div>
 
         <motion.div
           className="hb-hero-actions"

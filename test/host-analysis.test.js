@@ -181,5 +181,13 @@ test('cheapest-in-round picks carry strategy caution in competingExplanation', (
     analysis.strongClues.some((c) => c.evidence.some((e) => e.isCheapestInRound)),
     'Always-cheapest run should flag cheapest-in-round picks',
   );
+  assert.ok(analysis.profile && analysis.profile.archetype.length > 0, 'Should include gifting archetype');
+  assert.ok(analysis.profile.wrappingTip.length > 0, 'Should include wrapping/presentation advice');
+  assert.ok(analysis.bundles.length >= 1, 'Should build ready-made beginner gift bundles');
+  assert.ok(analysis.beginnerChecklist.length >= 2, 'Should include beginner pre-buy checklist');
+  for (const clue of [...analysis.strongClues, ...analysis.isolatedHints]) {
+    assert.ok(clue.tiers.small && clue.tiers.medium && clue.tiers.statement && clue.tiers.experience);
+    assert.ok(clue.tiers.safeAddOn && clue.tiers.avoid);
+  }
   assert.equal(QUESTIONS.length, 30);
 });

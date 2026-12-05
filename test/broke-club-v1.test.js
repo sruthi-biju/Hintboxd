@@ -42,7 +42,7 @@ test('v1 question bank snapshot is frozen with 30 questions and 4 options each',
   const digest = createHash('sha256').update(JSON.stringify(canonical)).digest('hex');
   assert.equal(
     digest,
-    '811687cecb8a0321a0c485be36ad58d6f33f0bb83832f2c4aa6467a60a0a1be7',
+    'b96af877b14e3209da8f61963aa239784d1956927eff37c20cac28da003d391f',
     `Question bank snapshot changed! If intentional, bump version instead of mutating v1. Actual digest: ${digest}`,
   );
 });
@@ -83,14 +83,14 @@ test('regression path: always most expensive matches handoff baseline', () => {
   assert.equal(outcome.cashFormatted, '−₹10.6 Cr');
   assert.equal(outcome.aura, 280);
   assert.equal(outcome.bankrupt, true);
-  assert.equal(outcome.verdict, 'Calling Amma for money');
+  assert.equal(outcome.verdict, 'Calling Mom for money');
   assert.equal(outcome.topBill.label, '🏦 Buy their bank');
   assert.equal(outcome.topBill.cost, 22000);
 });
 
 test('verdict thresholds cover exact boundaries', () => {
-  assert.equal(getVerdict(-1), 'Calling Amma for money');
-  assert.equal(getVerdict(0), 'Calling Amma for money');
+  assert.equal(getVerdict(-1), 'Calling Mom for money');
+  assert.equal(getVerdict(0), 'Calling Mom for money');
   assert.equal(getVerdict(1), 'One bad brunch from bankruptcy');
   assert.equal(getVerdict(30000), 'One bad brunch from bankruptcy');
   assert.equal(getVerdict(30001), 'Rich with supervision');

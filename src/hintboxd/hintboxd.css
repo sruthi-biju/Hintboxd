@@ -1413,6 +1413,115 @@ body {
   background: linear-gradient(90deg, #c63d4f, #ff8596);
 }
 
+/* Beginner Gift-Picking Guide Styles inside Host Report */
+.hb-profile-grid,
+.hb-tier-grid,
+.hb-bundle-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.hb-profile-box,
+.hb-tier-box {
+  background: rgba(14, 9, 22, 0.72);
+  border: 1px solid var(--hb-border);
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+
+.hb-tier-label {
+  display: block;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--hb-gold);
+  margin-bottom: 5px;
+}
+
+.hb-profile-box p,
+.hb-tier-box p {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: rgba(253, 246, 234, 0.9);
+}
+
+.hb-tier-notes {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px dashed rgba(253, 246, 234, 0.12);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.hb-tier-notes p {
+  margin: 0;
+  font-size: 13px;
+  color: var(--hb-muted);
+  line-height: 1.5;
+}
+
+.hb-colour-bar {
+  margin-top: 14px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: rgba(14, 9, 22, 0.72);
+  border: 1px solid rgba(244, 201, 119, 0.3);
+}
+
+.hb-colour-swatch {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 2px solid rgba(253, 246, 234, 0.45);
+  flex-shrink: 0;
+}
+
+.hb-bundle-card {
+  background: rgba(14, 9, 22, 0.76);
+  border: 1px solid rgba(244, 201, 119, 0.28);
+  border-radius: 16px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.hb-bundle-card h3 {
+  font-family: 'Playfair Display', Georgia, serif;
+  font-size: 20px;
+  margin: 4px 0 0;
+  color: var(--hb-cream);
+}
+
+.hb-bundle-card ul {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: rgba(253, 246, 234, 0.9);
+  flex: 1;
+}
+
+.hb-bundle-card li {
+  margin-bottom: 5px;
+}
+
+.hb-bundle-why {
+  margin: 4px 0 0;
+  font-size: 12.5px;
+  color: var(--hb-muted);
+  font-style: italic;
+}
+
 /* Clue Cards */
 .hb-clue-card {
   background: rgba(11, 15, 24, 0.78);
@@ -1728,6 +1837,12 @@ body {
 
   .hb-rules-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .hb-profile-grid,
+  .hb-tier-grid,
+  .hb-bundle-grid {
+    grid-template-columns: 1fr;
   }
 
   .hb-tutorial-stage {
