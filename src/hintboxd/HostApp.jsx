@@ -196,6 +196,7 @@ export function HostApp() {
   const [lastChecked, setLastChecked] = useState(null);
 
   const [copiedPlayer, setCopiedPlayer] = useState(false);
+  const [hasSharedLink, setHasSharedLink] = useState(false);
   const [copiedHost, setCopiedHost] = useState(false);
   const [playerFallback, setPlayerFallback] = useState('');
   const [hostFallback, setHostFallback] = useState('');
@@ -254,6 +255,7 @@ export function HostApp() {
       setPlayerUrl(`${window.location.origin}/play.html#${pToken}`);
       setHostUrl(`${window.location.origin}/host/#${secret}`);
       setCopiedPlayer(false);
+      setHasSharedLink(false);
       setCopiedHost(false);
       setPlayerFallback('');
       setHostFallback('');
@@ -275,6 +277,15 @@ export function HostApp() {
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
   }, [openChallenge]);
+
+  // Gently auto-refresh while waiting so the 4-stage tracker updates live
+  useEffect(() => {
+    if (view !== 'panel' || !hostSecret || record?.answers) return;
+    const timer = setInterval(() => {
+      refreshResults(hostSecret);
+    }, 12000);
+    return () => clearInterval(timer);
+  }, [view, hostSecret, record?.answers, refreshResults]);
 
   const handleCreate = async () => {
     if (busy) return;
@@ -339,6 +350,7 @@ export function HostApp() {
   };
 
   const copyPlayer = async () => {
+    setHasSharedLink(true);
     const res = await copyTextWithFallback(playerUrl);
     if (res.copied) {
       setCopiedPlayer(true);
@@ -369,12 +381,122 @@ export function HostApp() {
     }
   };
 
+  const renderStatusTracker = () => {
+    const isSubmitted = Boolean(record?.answers);
+    const isInProgress = !isSubmitted && record?.status === 'in_progress';
+    const currentStage = isSubmitted ? 3 : isInProgress ? 1 : 0; // 0..3
+    const progressPct = isSubmitted ? 100 : isInProgress ? 38 : hasSharedLink ? 14 : 6;
+
+    const stages = [
+      {
+        id: 'shared',
+        label: 'Link shared',
+        state: isInProgress || isSubmitted || hasSharedLink ? 'done' : 'active',
+      },
+      {
+        id: 'quizzing',
+        label: 'Quizzing in process',
+        state: isSubmitted ? 'done' : isInProgress ? 'active' : 'upcoming',
+      },
+      {
+        id: 'results',
+        label: 'Results given',
+        state: isSubmitted ? 'done' : 'upcoming',
+      },
+      {
+        id: 'recommendations',
+        label: 'Get your gift recommendations',
+        state: isSubmitted ? 'ready' : 'upcoming',
+      },
+    ];
+
+    const headline = isSubmitted
+      ? 'Results received — your gift guide is ready!'
+      : isInProgress
+        ? 'They are taking the quiz right now…'
+        : 'Link ready — share it to start tracking';
+
+    const subtext = isSubmitted
+      ? 'They tapped “Get my result” on QuizPop! Scroll down to unwrap your tailored gift recommendations.'
+      : isInProgress
+        ? 'They opened your decoy link and started answering. This tracker refreshes automatically as soon as they tap “Get my result”.'
+        : 'Copy the player link above and send it over. Once they start the quiz, this tracker will advance automatically.';
+
+    return (
+      <motion.section
+        className="hb-card hb-tracker-card"
+        initial={{ opacity: 0, y: 10 }}
+        animate={{ opacity: 1, y: 0 }}
+        aria-label="Gift challenge progress"
+      >
+        <div className="hb-tracker-top">
+          <div>
+            <span className="hb-eyebrow">
+              STATUS · {isSubmitted ? 'UNWRAPPED' : isInProgress ? 'LIVE IN PROGRESS' : 'WAITING FOR PLAYER'}
+            </span>
+            <h2 style={{ fontFamily: "'Playfair Display', serif", margin: '4px 0 6px', fontSize: 'clamp(22px, 3vw, 28px)' }}>
+              {headline}
+            </h2>
+            <p style={{ margin: 0, color: 'var(--hb-muted)', fontSize: 13.5 }}>{subtext}</p>
+          </div>
+
+          {isSubmitted && (
+            <motion.button
+              type="button"
+              className="hb-btn-primary"
+              style={{ padding: '10px 18px', fontSize: 13.5, flexShrink: 0 }}
+              whileHover={{ scale: 1.03 }}
+              whileTap={{ scale: 0.96 }}
+              onClick={() =>
+                document
+                  .getElementById('gift-recommendations')
+                  ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+              }
+            >
+              <Gift size={15} /> Jump to gift guide
+            </motion.button>
+          )}
+        </div>
+
+        <div className="hb-tracker-bar-wrap">
+          <div className="hb-tracker-line" aria-hidden="true">
+            <motion.div
+              className="hb-tracker-line-fill"
+              initial={{ width: 0 }}
+              animate={{ width: `${progressPct}%` }}
+              transition={{ duration: 0.65, ease: 'easeOut' }}
+            />
+          </div>
+
+          <ol className="hb-tracker-steps">
+            {stages.map((st, idx) => (
+              <li
+                key={st.id}
+                className={`hb-tracker-step is-${st.state}`}
+                aria-current={idx === currentStage ? 'step' : undefined}
+              >
+                <div className="hb-tracker-dot">
+                  {st.state === 'done' || st.state === 'ready' ? (
+                    <Check size={14} />
+                  ) : (
+                    <span>{idx + 1}</span>
+                  )}
+                </div>
+                <span className="hb-tracker-label">{st.label}</span>
+              </li>
+            ))}
+          </ol>
+        </div>
+      </motion.section>
+    );
+  };
+
   const renderReport = () => {
     if (loadingReport && !record) {
       return (
         <div className="hb-card">
           <span className="hb-eyebrow">OPENING SECRET DOSSIER…</span>
-          <p style={{ margin: 0, color: 'var(--hb-muted)' }}>Checking if your recipient has played and shared…</p>
+          <p style={{ margin: 0, color: 'var(--hb-muted)' }}>Checking current progress…</p>
         </div>
       );
     }
@@ -397,39 +519,32 @@ export function HostApp() {
 
     if (!record.answers) {
       return (
-        <motion.div
-          className="hb-card"
-          initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-        >
+        <>
           {error && (
-            <div style={{ marginBottom: 14, padding: 12, borderRadius: 10, background: 'rgba(217,88,120,0.16)', border: '1px solid rgba(217,88,120,0.4)' }}>
+            <div className="hb-card danger" style={{ marginBottom: 14 }}>
               <strong>Refresh failed:</strong> {error.message}{' '}
               <button type="button" className="hb-btn-secondary" style={{ marginLeft: 8, padding: '5px 10px' }} onClick={() => refreshResults()}>
                 Retry refresh
               </button>
             </div>
           )}
-          <span className="hb-eyebrow">STATUS · WAITING TO UNWRAP</span>
-          <h2 style={{ fontFamily: "'Playfair Display', serif", margin: '4px 0 8px' }}>
-            Waiting for them to play & share
-          </h2>
-          <p style={{ margin: 0, color: 'var(--hb-muted)', fontSize: 14 }}>
-            Pending cannot distinguish whether the QuizPop! decoy link is unopened, still being played, or if they chose to keep their answers private.
-          </p>
-        </motion.div>
+          {renderStatusTracker()}
+        </>
       );
     }
 
     const outcome = record.outcome;
     if (!outcome) {
       return (
-        <div className="hb-card amber">
-          <span className="hb-eyebrow">LEGACY RECORD</span>
-          <p style={{ margin: 0 }}>
-            Decoded legacy record ({record.answers.length} choices), but it did not match a complete v1 run: {record.legacyWarning || 'incomplete data'}.
-          </p>
-        </div>
+        <>
+          {renderStatusTracker()}
+          <div className="hb-card amber">
+            <span className="hb-eyebrow">LEGACY RECORD</span>
+            <p style={{ margin: 0 }}>
+              Decoded legacy record ({record.answers.length} choices), but it did not match a complete run: {record.legacyWarning || 'incomplete data'}.
+            </p>
+          </div>
+        </>
       );
     }
 
@@ -453,9 +568,11 @@ export function HostApp() {
           </div>
         )}
 
+        {renderStatusTracker()}
+
         {/* 1. Beginner Gift-Picking Guide Header & Personality Archetype */}
         {analysis.profile && (
-          <section className="hb-card amber">
+          <section id="gift-recommendations" className="hb-card amber">
             <span className="hb-eyebrow">
               <Gift size={13} /> YOUR BEGINNER GIFT-PICKING GUIDE
             </span>

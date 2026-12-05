@@ -1,4 +1,4 @@
-// Versioned record schema (v2 storage) supporting Broke Club v2 (15Q USD) and legacy v1 decoding without mutation.
+// Versioned record schema (v2 storage) supporting Broke Club v2 (15Q USD), live progress states, and legacy v1 decoding without mutation.
 
 import {
   QUIZ_ID as V1_QUIZ_ID,
@@ -45,8 +45,23 @@ export function createChallengeRecord({
     quizId,
     quizVersion,
     createdAt,
+    startedAt: null,
     answers: null,
     submittedAt: null,
+  };
+}
+
+export function buildStartedRecord(existingRecord, { now = new Date() } = {}) {
+  const startedAt = now instanceof Date ? now.toISOString() : String(now);
+  const decoded = decodeStoredRecord(existingRecord);
+  return {
+    schemaVersion: RECORD_SCHEMA_VERSION,
+    quizId: decoded.quizId,
+    quizVersion: decoded.quizVersion,
+    createdAt: decoded.createdAt,
+    startedAt: decoded.startedAt || startedAt,
+    answers: decoded.answers ? [...decoded.answers] : null,
+    submittedAt: decoded.submittedAt,
   };
 }
 
@@ -58,6 +73,7 @@ export function buildSubmittedRecord(existingRecord, answers, { now = new Date()
     quizId: decoded.quizId,
     quizVersion: decoded.quizVersion,
     createdAt: decoded.createdAt,
+    startedAt: decoded.startedAt || submittedAt,
     answers: [...answers],
     submittedAt,
   };
@@ -77,6 +93,7 @@ export function decodeStoredRecord(raw) {
   const quizId = isLegacy ? V1_QUIZ_ID : raw.quizId;
   const quizVersion = isLegacy ? V1_VERSION : raw.quizVersion;
   const createdAt = typeof raw.createdAt === 'string' ? raw.createdAt : null;
+  const startedAt = typeof raw.startedAt === 'string' ? raw.startedAt : null;
   const submittedAt = typeof raw.submittedAt === 'string' ? raw.submittedAt : null;
 
   const rawAnswers =
@@ -105,8 +122,9 @@ export function decodeStoredRecord(raw) {
       quizId,
       quizVersion,
       createdAt,
+      startedAt,
       submittedAt: null,
-      status: 'pending',
+      status: startedAt ? 'in_progress' : 'pending',
       answers: null,
       outcome: null,
     };
@@ -128,6 +146,7 @@ export function decodeStoredRecord(raw) {
         quizId,
         quizVersion,
         createdAt,
+        startedAt,
         submittedAt,
         status: 'submitted',
         answers: [...rawAnswers],
@@ -149,6 +168,7 @@ export function decodeStoredRecord(raw) {
     quizId,
     quizVersion,
     createdAt,
+    startedAt,
     submittedAt,
     status: 'submitted',
     answers: [...rawAnswers],

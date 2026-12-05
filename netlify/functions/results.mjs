@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import {
   ACTIVE_QUIZ_ID,
   ACTIVE_QUIZ_VERSION,
+  buildStartedRecord,
   buildSubmittedRecord,
   createChallengeRecord,
   decodeStoredRecord,
@@ -10,7 +11,7 @@ import {
   replayByVersion,
 } from '../../src/lib/record-codec.js';
 
-const ALLOWED_ACTIONS = new Set(['create', 'read', 'send', 'delete']);
+const ALLOWED_ACTIONS = new Set(['create', 'read', 'start', 'send', 'delete']);
 const MAX_BODY_BYTES = 16 * 1024;
 
 function reply(payload, status = 200) {
@@ -78,7 +79,6 @@ export function createResultsHandler({
       return reply({ error: 'invalid_key', message: 'Malformed challenge key.' }, 400);
     }
 
-    // Validate answer shape BEFORE querying storage; also reject runs invalid for ALL known quiz versions.
     if (action === 'send') {
       const shape = validateAnswerShape(answers);
       if (!shape.valid) {
@@ -104,7 +104,8 @@ export function createResultsHandler({
       return reply({ error: 'storage_unavailable', message: 'Storage is temporarily unavailable.' }, 503);
     }
 
-    const id = action === 'send' ? key : sha256Hex(key);
+    const isPlayerAction = action === 'send' || action === 'start';
+    const id = isPlayerAction ? key : sha256Hex(key);
 
     try {
       if (action === 'create') {
@@ -143,6 +144,7 @@ export function createResultsHandler({
           quizId: decoded.quizId,
           quizVersion: decoded.quizVersion,
           createdAt: decoded.createdAt,
+          startedAt: decoded.startedAt,
           submittedAt: decoded.submittedAt,
           status: decoded.status,
           answers: decoded.answers,
@@ -156,11 +158,22 @@ export function createResultsHandler({
         return reply({ ok: true, deleted: true });
       }
 
-      // action === 'send': validate answers strictly against this record's exact quizVersion
       const decoded = decodeStoredRecord(rawData);
       if (!decoded.valid) {
         return reply({ error: 'corrupt_record', message: 'Stored challenge is unreadable.' }, 500);
       }
+
+      // action === 'start': mark quiz as actively in progress without overwriting answers
+      if (action === 'start') {
+        if (decoded.answers !== null || decoded.startedAt !== null) {
+          return reply({ ok: true, status: decoded.status });
+        }
+        const started = buildStartedRecord(rawData, { now: nowFn() });
+        await db.setJSON(id, started, { onlyIfMatch: item.etag });
+        return reply({ ok: true, status: 'in_progress', startedAt: started.startedAt });
+      }
+
+      // action === 'send': validate answers strictly against this record's exact quizVersion
       if (decoded.answers !== null) {
         return reply(
           { error: 'already_submitted', message: 'A response has already been submitted for this challenge.' },

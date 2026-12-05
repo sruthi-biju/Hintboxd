@@ -1413,6 +1413,124 @@ body {
   background: linear-gradient(90deg, #c63d4f, #ff8596);
 }
 
+/* 4-Stage Live Progress Tracker */
+.hb-tracker-card {
+  border-color: rgba(244, 201, 119, 0.34);
+}
+
+.hb-tracker-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.hb-tracker-bar-wrap {
+  position: relative;
+  margin-top: 22px;
+  padding-top: 4px;
+}
+
+.hb-tracker-line {
+  position: absolute;
+  top: 20px;
+  left: 12%;
+  right: 12%;
+  height: 3px;
+  border-radius: 99px;
+  background: rgba(253, 246, 234, 0.14);
+  overflow: hidden;
+  z-index: 0;
+}
+
+.hb-tracker-line-fill {
+  height: 100%;
+  border-radius: 99px;
+  background: linear-gradient(90deg, var(--hb-amber), var(--hb-gold), var(--hb-teal));
+}
+
+.hb-tracker-steps {
+  position: relative;
+  z-index: 1;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.hb-tracker-step {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 8px;
+}
+
+.hb-tracker-dot {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 2px solid rgba(253, 246, 234, 0.25);
+  background: #171024;
+  color: var(--hb-muted);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 12px;
+  font-weight: 700;
+  transition: all 0.25s ease;
+}
+
+.hb-tracker-step.is-done .hb-tracker-dot {
+  background: linear-gradient(135deg, var(--hb-amber), var(--hb-gold));
+  border-color: var(--hb-gold);
+  color: #140e1f;
+}
+
+.hb-tracker-step.is-ready .hb-tracker-dot {
+  background: var(--hb-teal);
+  border-color: #a9f0d6;
+  color: #0e1e19;
+  box-shadow: 0 0 18px rgba(114, 214, 179, 0.55);
+}
+
+.hb-tracker-step.is-active .hb-tracker-dot {
+  border-color: var(--hb-gold);
+  color: var(--hb-gold);
+  box-shadow: 0 0 0 5px rgba(244, 201, 119, 0.18);
+  animation: hbPulseDot 1.8s ease-in-out infinite;
+}
+
+@keyframes hbPulseDot {
+  0%,
+  100% {
+    box-shadow: 0 0 0 3px rgba(244, 201, 119, 0.16);
+  }
+  50% {
+    box-shadow: 0 0 0 8px rgba(244, 201, 119, 0.32);
+  }
+}
+
+.hb-tracker-label {
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--hb-muted);
+}
+
+.hb-tracker-step.is-done .hb-tracker-label,
+.hb-tracker-step.is-active .hb-tracker-label {
+  color: var(--hb-cream);
+}
+
+.hb-tracker-step.is-ready .hb-tracker-label {
+  color: #9ff2d6;
+}
+
 /* Beginner Gift-Picking Guide Styles inside Host Report */
 .hb-profile-grid,
 .hb-tier-grid,
@@ -1843,6 +1961,15 @@ body {
   .hb-tier-grid,
   .hb-bundle-grid {
     grid-template-columns: 1fr;
+  }
+
+  .hb-tracker-line {
+    display: none;
+  }
+
+  .hb-tracker-steps {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
   }
 
   .hb-tutorial-stage {

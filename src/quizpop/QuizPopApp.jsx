@@ -4,7 +4,6 @@ import {
   ArrowRight,
   Flame,
   RotateCcw,
-  Send,
   Sparkles,
 } from 'lucide-react';
 import {
@@ -29,15 +28,14 @@ export function QuizPopApp() {
   const hasInviteToken = isValidToken(rawHash);
   const hasMalformedToken = rawHash.length > 0 && !hasInviteToken;
 
-  const [screen, setScreen] = useState('intro'); // 'intro' | 'question' | 'verdict'
+  const [screen, setScreen] = useState('intro'); // 'intro' | 'question' | 'ready' | 'verdict'
   const [cash, setCash] = useState(STARTING_CASH);
   const [aura, setAura] = useState(0);
   const [index, setIndex] = useState(0);
   const [answers, setAnswers] = useState([]);
   const [lastDelta, setLastDelta] = useState(null);
 
-  const [shareStatus, setShareStatus] = useState('idle'); // 'idle' | 'sending' | 'shared' | 'duplicate' | 'unavailable' | 'error'
-  const [shareMessage, setShareMessage] = useState('');
+  const [syncStatus, setSyncStatus] = useState('idle'); // 'idle' | 'sending' | 'synced' | 'duplicate' | 'error'
 
   const resetGame = () => {
     setScreen('intro');
@@ -46,11 +44,18 @@ export function QuizPopApp() {
     setIndex(0);
     setAnswers([]);
     setLastDelta(null);
-    setShareStatus('idle');
-    setShareMessage('');
+    setSyncStatus('idle');
   };
 
-  // Direct transition to next question or verdict — no interstitial reaction screen
+  const handleStartQuiz = () => {
+    setScreen('question');
+    if (hasInviteToken) {
+      // Non-blocking ping so the challenger's tracker shows "Quizzing in process"
+      postResults({ action: 'start', key: rawHash }).catch(() => {});
+    }
+  };
+
+  // Direct glide to next question, or to the "Get my result" reveal screen on finish
   const pickChoice = (choiceIndex) => {
     const q = QUESTIONS[index];
     const opt = q.options[choiceIndex];
@@ -66,45 +71,39 @@ export function QuizPopApp() {
     setIndex(nextIndex);
 
     if (nextCash <= 0 || nextIndex >= TOTAL_QUESTIONS) {
-      setScreen('verdict');
+      setScreen('ready');
     }
   };
 
-  const handleShare = async () => {
-    if (shareStatus === 'sending' || shareStatus === 'shared') return;
-    setShareStatus('sending');
-    setShareMessage('');
-
+  const syncChoices = async (answersToSend) => {
+    if (!hasInviteToken) return;
+    setSyncStatus('sending');
     try {
       await postResults({
         action: 'send',
         key: rawHash,
-        answers,
+        answers: answersToSend,
       });
-      setShareStatus('shared');
-      setShareMessage('Result shared with your challenger! Thanks for playing.');
+      setSyncStatus('synced');
     } catch (err) {
       if (err.status === 409) {
-        setShareStatus('duplicate');
-        setShareMessage(
-          'Already recorded for this link — either an earlier tap went through or this invite was already submitted. Nothing was overwritten.',
-        );
-      } else if (err.status === 404) {
-        setShareStatus('unavailable');
-        setShareMessage('This challenge link is unavailable or was deleted by the creator.');
-      } else if (err.status === 400) {
-        setShareStatus('unavailable');
-        setShareMessage(err.message || 'Could not submit this run.');
+        setSyncStatus('duplicate');
       } else {
-        setShareStatus('error');
-        setShareMessage(
-          'Could not confirm delivery (network or server error). Tap Retry sharing — if your earlier tap already arrived, it will not overwrite your answers.',
-        );
+        setSyncStatus('error');
       }
     }
   };
 
-  const outcome = screen === 'verdict' ? replayRun(answers) : null;
+  // Clicking "Get my result" submits results & insights to the private link and reveals the verdict
+  const handleGetResult = async () => {
+    if (syncStatus === 'sending') return;
+    if (hasInviteToken) {
+      await syncChoices(answers);
+    }
+    setScreen('verdict');
+  };
+
+  const outcome = screen === 'verdict' || screen === 'ready' ? replayRun(answers) : null;
 
   return (
     <MotionConfig reducedMotion="user">
@@ -174,27 +173,15 @@ export function QuizPopApp() {
                   className="qp-btn"
                   whileHover={{ scale: 1.025, y: -2 }}
                   whileTap={{ scale: 0.97, y: 2 }}
-                  onClick={() => setScreen('question')}
+                  onClick={handleStartQuiz}
                 >
                   Claim $10,000,000 & Start Quiz <ArrowRight size={18} />
                 </motion.button>
 
-                {hasInviteToken && (
-                  <p style={{ fontSize: 13, color: 'var(--qp-muted)', textAlign: 'center', marginTop: 14, marginBottom: 0 }}>
-                    Your answers stay on this device while you play. At the end, you decide whether to share your choices with whoever sent this link.
-                  </p>
-                )}
-
                 {hasMalformedToken && (
                   <div className="qp-banner warn" style={{ marginTop: 14 }}>
-                    This challenge link looks incomplete, so sharing is disabled. You can still play the full quiz locally!
+                    This challenge link looks incomplete, so syncing is disabled. You can still play the full quiz locally!
                   </div>
-                )}
-
-                {!hasInviteToken && !hasMalformedToken && (
-                  <p style={{ fontSize: 13, color: 'var(--qp-muted)', textAlign: 'center', marginTop: 14, marginBottom: 0 }}>
-                    Playing locally — your quiz stays on this device.
-                  </p>
                 )}
               </motion.article>
             )}
@@ -261,6 +248,52 @@ export function QuizPopApp() {
               </motion.article>
             )}
 
+            {screen === 'ready' && outcome && outcome.valid && (
+              <motion.article
+                key="ready"
+                className="qp-card striped-top"
+                initial={{ opacity: 0, scale: 0.94, y: 20 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                exit={{ opacity: 0, scale: 0.96, y: -14 }}
+                transition={{ type: 'spring', stiffness: 280, damping: 24 }}
+                style={{ textAlign: 'center' }}
+              >
+                <span className="qp-kicker cherry">
+                  <Sparkles size={12} /> QUIZ COMPLETE
+                </span>
+
+                <h1 className="qp-headline" style={{ marginBottom: 10 }}>
+                  {outcome.cash < 0
+                    ? 'You just went into overdraft!'
+                    : outcome.cash === 0
+                      ? 'You hit literally $0!'
+                      : 'All choices locked in!'}
+                </h1>
+
+                <p className="qp-lead">
+                  Your final spending balance is <strong>{outcome.cashFormatted}</strong> with <strong>{outcome.aura} aura</strong>. Ready to see what your choices say about your personality?
+                </p>
+
+                <motion.button
+                  type="button"
+                  className="qp-btn"
+                  disabled={syncStatus === 'sending'}
+                  whileHover={{ scale: 1.03, y: -2 }}
+                  whileTap={{ scale: 0.96, y: 2 }}
+                  onClick={handleGetResult}
+                >
+                  {syncStatus === 'sending' ? 'Unlocking your result…' : 'Get my result'}{' '}
+                  <ArrowRight size={18} />
+                </motion.button>
+
+                {hasInviteToken && (
+                  <p style={{ fontSize: 12.5, color: 'var(--qp-muted)', marginTop: 12, marginBottom: 0 }}>
+                    Reveals your personality result and shares your quiz choices with whoever sent you this link.
+                  </p>
+                )}
+              </motion.article>
+            )}
+
             {screen === 'verdict' && outcome && outcome.valid && (
               <motion.article
                 key="verdict"
@@ -275,7 +308,6 @@ export function QuizPopApp() {
                   {outcome.verdict}
                 </h1>
 
-                {/* Editorial situation image */}
                 <motion.div
                   className="qp-verdict-img-wrap"
                   initial={{ opacity: 0, scale: 0.96 }}
@@ -295,7 +327,6 @@ export function QuizPopApp() {
                   </div>
                 </motion.div>
 
-                {/* Detailed 1-paragraph personality read */}
                 <motion.p
                   className="qp-verdict-paragraph"
                   initial={{ opacity: 0, y: 10 }}
@@ -305,50 +336,17 @@ export function QuizPopApp() {
                   {outcome.personalityParagraph}
                 </motion.p>
 
-                {hasInviteToken && (
-                  <div className="qp-share-box">
-                    <p style={{ margin: '0 0 12px', fontSize: 13.5, color: 'var(--qp-muted)', lineHeight: 1.5 }}>
-                      Want to share how you did? Tapping below sends your quiz choices (no name or account) to whoever sent you this link until they delete it.
-                    </p>
-
-                    {shareStatus === 'shared' && (
-                      <motion.div
-                        className="qp-banner ok"
-                        initial={{ scale: 0.94, opacity: 0 }}
-                        animate={{ scale: 1, opacity: 1 }}
-                      >
-                        {shareMessage}
-                      </motion.div>
-                    )}
-
-                    {shareStatus !== 'shared' && (
-                      <>
-                        {shareStatus === 'duplicate' && (
-                          <div className="qp-banner warn">{shareMessage}</div>
-                        )}
-                        {(shareStatus === 'unavailable' || shareStatus === 'error') && (
-                          <div className="qp-banner error">{shareMessage}</div>
-                        )}
-
-                        {shareStatus !== 'duplicate' && shareStatus !== 'unavailable' && (
-                          <motion.button
-                            type="button"
-                            className="qp-btn mint"
-                            disabled={shareStatus === 'sending'}
-                            whileHover={{ scale: 1.02 }}
-                            whileTap={{ scale: 0.97 }}
-                            onClick={handleShare}
-                          >
-                            <Send size={16} />
-                            {shareStatus === 'sending'
-                              ? 'Sending choices…'
-                              : shareStatus === 'error'
-                                ? 'Retry sharing'
-                                : 'Share all choices with challenger'}
-                          </motion.button>
-                        )}
-                      </>
-                    )}
+                {hasInviteToken && syncStatus === 'error' && (
+                  <div className="qp-banner error" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                    <span>Network glitch while sending to your challenger.</span>
+                    <button
+                      type="button"
+                      className="qp-btn white"
+                      style={{ width: 'auto', padding: '7px 14px', fontSize: 13, margin: 0 }}
+                      onClick={() => syncChoices(answers)}
+                    >
+                      Retry sync
+                    </button>
                   </div>
                 )}
 

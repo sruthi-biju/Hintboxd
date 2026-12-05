@@ -116,14 +116,27 @@ test('Create A and B (v2), player token isolation, decline, share, and delete is
   assert.equal((await handler(makeRequest({ action: 'read', key: playerA }))).status, 404);
   assert.equal((await handler(makeRequest({ action: 'delete', key: playerA }))).status, 404);
 
-  // Pending before player submits
+  // Pending before player starts
   const pendingBody = await (await handler(makeRequest({ action: 'read', key: hostA }))).json();
   assert.equal(pendingBody.status, 'pending');
+  assert.equal(pendingBody.startedAt, null);
   assert.equal(pendingBody.answers, null);
 
-  // Share valid v2 run
+  // Player clicks Start Quiz -> status transitions to in_progress
+  const startRes = await handler(makeRequest({ action: 'start', key: playerA }));
+  assert.equal(startRes.status, 200);
+  const inProgressBody = await (await handler(makeRequest({ action: 'read', key: hostA }))).json();
+  assert.equal(inProgressBody.status, 'in_progress');
+  assert.ok(inProgressBody.startedAt);
+  assert.equal(inProgressBody.answers, null);
+
+  // Player clicks Get my result -> submits valid v2 run
   const sendA = await handler(makeRequest({ action: 'send', key: playerA, answers: V2_CHEAPEST_RUN }));
   assert.equal(sendA.status, 200);
+
+  // Calling start again after submission never overwrites answers
+  const lateStart = await handler(makeRequest({ action: 'start', key: playerA }));
+  assert.equal(lateStart.status, 200);
 
   const bodyA = await (await handler(makeRequest({ action: 'read', key: hostA }))).json();
   assert.equal(bodyA.status, 'submitted');

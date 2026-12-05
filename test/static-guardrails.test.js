@@ -38,11 +38,19 @@ test('player route uses BuzzFeed QuizPop identity with images, 1-paragraph verdi
     assert.doesNotMatch(content, /host-analysis/i, `${name} must never import host analysis`);
   }
 
-  // Player results page should show personality paragraph + image, without removed widgets
+  // Player results page should show personality paragraph + image + Get my result trigger, without removed widgets
   assert.match(playApp, /verdictImage/, 'Player result should render verdict situation image');
   assert.match(playApp, /personalityParagraph/, 'Player result should render 1-paragraph personality summary');
+  assert.match(playApp, /Get my result/, 'Player quiz should submit and reveal on Get my result');
   assert.doesNotMatch(playApp, /Ending day|Decisions made|Biggest bill|Copy score|Play without sharing/i);
-  assert.match(playApp, /Share all choices with challenger/, 'Player verdict keeps optional share action');
+});
+
+test('host dashboard renders 4-stage live progress tracker labels', () => {
+  const hostApp = fs.readFileSync('src/hintboxd/HostApp.jsx', 'utf8');
+  assert.match(hostApp, /Link shared/);
+  assert.match(hostApp, /Quizzing in process/);
+  assert.match(hostApp, /Results given/);
+  assert.match(hostApp, /Get your gift recommendations/);
 });
 
 test('built dist/play.html and all of its JS/CSS chunks are completely isolated from host & Hintboxd code', () => {
