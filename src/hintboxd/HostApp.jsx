@@ -30,6 +30,7 @@ import {
   saveHostLinkEntry,
 } from '../lib/host-storage.js';
 import { HintboxdLogo } from './HintboxdLogo.jsx';
+import { ParticleHero } from './ParticleHero.jsx';
 import { PosterCarousel3D } from './PosterCarousel3D.jsx';
 import { ArcGallery } from './ArcGallery.jsx';
 import { PreviewModal } from './PreviewModal.jsx';
@@ -645,74 +646,101 @@ export function HostApp() {
             {view === 'studio' && tab === 'discover' && (
               <motion.main
                 key="host-discover"
-                className="hb-hero"
-                initial={{ opacity: 0, y: 12 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -12 }}
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
                 transition={{ duration: 0.28 }}
               >
-                <motion.h1
-                  className="hb-title"
-                  initial={{ opacity: 0, y: -10 }}
-                  animate={{ opacity: 1, y: 0 }}
-                >
-                  Pick your challenge
-                </motion.h1>
-
-                <PosterCarousel3D
-                  items={CHALLENGES}
-                  activeIndex={activeIndex}
-                  onChange={setActiveIndex}
+                <ParticleHero
+                  eyebrow="SECRET GIFT DISCOVERY · DISGUISED AS A GAME"
+                  title="HINTBOXD"
+                  hook="Send a chaotic quiz disguised as a viral game. Unlock evidence-backed clues about what they actually love — without ever spoiling the surprise."
+                  ctaLabel="Pick your challenge"
+                  onCtaClick={() =>
+                    document
+                      .getElementById('pick-challenge')
+                      ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+                  }
                 />
 
-                <div className="hb-meta-block">
-                  <AnimatePresence mode="wait">
-                    <motion.div
-                      key={active.id}
-                      initial={{ opacity: 0, y: 10 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, y: -8 }}
-                      transition={{ duration: 0.24 }}
-                    >
-                      <p className="hb-tagline">{active.tagline}</p>
-                      <p className="hb-submeta">{active.meta}</p>
-                      <div className="hb-cta-row">
-                        {active.playable ? (
+                <section id="pick-challenge" className="hb-hero">
+                  <motion.span
+                    className="hb-eyebrow"
+                    initial={{ opacity: 0, y: 10 }}
+                    whileInView={{ opacity: 1, y: 0 }}
+                    viewport={{ once: true }}
+                  >
+                    <Sparkles size={13} /> HOST DECKS
+                  </motion.span>
+                  <motion.h2
+                    className="hb-title"
+                    initial={{ opacity: 0, y: 12 }}
+                    whileInView={{ opacity: 1, y: 0 }}
+                    viewport={{ once: true }}
+                  >
+                    Pick your challenge
+                  </motion.h2>
+
+                  <PosterCarousel3D
+                    items={CHALLENGES}
+                    activeIndex={activeIndex}
+                    onChange={setActiveIndex}
+                  />
+
+                  <div className="hb-meta-block">
+                    <AnimatePresence mode="wait">
+                      <motion.div
+                        key={active.id}
+                        initial={{ opacity: 0, y: 10 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, y: -8 }}
+                        transition={{ duration: 0.24 }}
+                      >
+                        <p className="hb-tagline">{active.tagline}</p>
+                        <p className="hb-submeta">{active.meta}</p>
+                        <div className="hb-cta-row">
+                          {active.playable ? (
+                            <motion.button
+                              type="button"
+                              className="hb-btn-primary"
+                              disabled={busy}
+                              whileHover={{ scale: 1.04, y: -2 }}
+                              whileTap={{ scale: 0.96 }}
+                              onClick={handleCreate}
+                            >
+                              {busy ? 'Creating…' : 'Create'}
+                            </motion.button>
+                          ) : (
+                            <button type="button" className="hb-btn-primary" disabled>
+                              Coming soon
+                            </button>
+                          )}
                           <motion.button
                             type="button"
-                            className="hb-btn-primary"
-                            disabled={busy}
-                            whileHover={{ scale: 1.04, y: -2 }}
-                            whileTap={{ scale: 0.96 }}
-                            onClick={handleCreate}
+                            className="hb-link-preview"
+                            whileHover={{ scale: 1.03 }}
+                            whileTap={{ scale: 0.97 }}
+                            onClick={() => setPreviewChallenge(active)}
                           >
-                            {busy ? 'Creating…' : 'Create'}
+                            Preview
                           </motion.button>
-                        ) : (
-                          <button type="button" className="hb-btn-primary" disabled>
-                            Coming soon
-                          </button>
+                        </div>
+                        {error && (
+                          <p style={{ color: '#ff9ba6', marginTop: 14, fontSize: 14 }}>{error.message}</p>
                         )}
-                        <motion.button
-                          type="button"
-                          className="hb-link-preview"
-                          whileHover={{ scale: 1.03 }}
-                          whileTap={{ scale: 0.97 }}
-                          onClick={() => setPreviewChallenge(active)}
-                        >
-                          Preview
-                        </motion.button>
-                      </div>
-                      {error && (
-                        <p style={{ color: '#ff9ba6', marginTop: 14, fontSize: 14 }}>{error.message}</p>
-                      )}
-                    </motion.div>
-                  </AnimatePresence>
-                </div>
+                      </motion.div>
+                    </AnimatePresence>
+                  </div>
+                </section>
 
                 <ArcGallery
                   title="Play first. Pick later."
                   subtitle="Create one private link per person. They play on a completely different BuzzFeed-style quiz site with zero hint of gifts — if they choose to share, your private report decodes every clue."
+                  pillars={[
+                    { value: '2 Worlds', label: 'Player sees QuizPop!, never Hintboxd' },
+                    { value: 'Evidence', label: 'Exact choices + competing explanations' },
+                    { value: 'Private', label: 'Secret host link with 1-click delete' },
+                  ]}
                   onSelect={() => setPreviewChallenge(CHALLENGES[DEFAULT_CHALLENGE_INDEX])}
                 />
               </motion.main>
