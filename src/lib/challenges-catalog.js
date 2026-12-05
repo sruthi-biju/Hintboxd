@@ -1,12 +1,12 @@
 // Hintboxd disguise-quiz catalog (used ONLY on Hintboxd host/studio pages, never on /play.html).
-// Only Broke Club (v1) is playable right now; upcoming disguise decks are preview teasers.
+// Max 20 questions per quiz (15 preferred). Only Broke Club (v2) is playable right now.
 
 export const CHALLENGES = Object.freeze([
   {
     id: 'night-shift',
     title: 'Night Shift',
     tagline: '3 AM city chaos. Can they survive until sunrise?',
-    meta: '25 rounds · 4 min disguise',
+    meta: '15 questions · 2 min disguise',
     poster: '/posters/night-shift.jpg',
     accent: '#7a8fe8',
     playable: false,
@@ -15,19 +15,19 @@ export const CHALLENGES = Object.freeze([
     uncovers: ['Late-night snacks', 'Ambient lighting', 'Cosy comforts', 'Solo hobbies'],
     samplePrompts: [
       'A stray cat leads you into an all-night diner. Order first.',
-      'The last metro skips your station. Plan B?',
+      'The last train skips your station. Plan B?',
     ],
   },
   {
     id: 'aura-check',
     title: 'Aura Check',
     tagline: 'Every micro-decision earns or destroys social aura.',
-    meta: '24 rounds · 4 min disguise',
+    meta: '15 questions · 2 min disguise',
     poster: '/posters/aura-check.jpg',
     accent: '#d95878',
     playable: false,
     badge: 'Coming soon',
-    disguise: 'A cheeky social-status quiz about awkward moments and flexes.',
+    disguise: 'A cheeky social-status quiz about awkward moments and quiet flexes.',
     uncovers: ['Personal style', 'Fragrances', 'Accessories', 'Aesthetic vibe'],
     samplePrompts: [
       'You wave back at someone waving at the person behind you. Recover.',
@@ -37,14 +37,14 @@ export const CHALLENGES = Object.freeze([
   {
     id: 'broke-club',
     title: 'Broke Club',
-    tagline: '₹100 crore. How fast can they go broke?',
-    meta: '30 rounds · 5 min disguise',
+    tagline: '$10 Million. How fast can they go broke?',
+    meta: '15 visual questions · 2 min disguise',
     poster: '/posters/broke-club.jpg',
     accent: '#ea7256',
     playable: true,
-    version: 1,
-    badge: 'Ready to send · v1',
-    disguise: 'A chaotic ₹100 crore spending challenge on QuizPop! with sibling roasts and verdicts.',
+    version: 2,
+    badge: 'Ready to send · v2',
+    disguise: 'A playful $10M visual spending quiz on QuizPop! with image cards and personality verdicts.',
     uncovers: [
       'Music',
       'Photography',
@@ -56,16 +56,16 @@ export const CHALLENGES = Object.freeze([
       'Experiences',
     ],
     samplePrompts: [
-      'Your bank confirms ₹100 crore is real. First move?',
-      'Pick a free sponsor drop — headphones, smartwatch, instant camera, or crossbody bag.',
-      'Your luggage is gone. What do you replace first?',
+      'Your bank app suddenly shows $10,000,000. What is your very first move?',
+      'Pick one free sponsor drop delivered to your doorstep today.',
+      'Your luggage vanishes at the airport. What do you replace first?',
     ],
   },
   {
     id: 'survival-mode',
     title: 'Survival Mode',
     tagline: 'The apocalypse starts on a Tuesday. Pack fast.',
-    meta: '28 rounds · 5 min disguise',
+    meta: '15 questions · 2 min disguise',
     poster: '/posters/survival-mode.jpg',
     accent: '#57b89c',
     playable: false,
@@ -74,14 +74,14 @@ export const CHALLENGES = Object.freeze([
     uncovers: ['Everyday carry', 'Outdoors & travel', 'Practical gear', 'Comfort essentials'],
     samplePrompts: [
       'You have 90 seconds to grab one backpack item before leaving town.',
-      'Your sibling volunteers to drive the getaway van. Trust them?',
+      'Your best friend volunteers to drive the getaway van. Trust them?',
     ],
   },
   {
     id: 'main-character',
     title: 'Main Character',
     tagline: 'A film crew follows their chaotic week. Stay iconic.',
-    meta: '26 rounds · 4 min disguise',
+    meta: '15 questions · 2 min disguise',
     poster: '/posters/main-character.jpg',
     accent: '#e85d68',
     playable: false,

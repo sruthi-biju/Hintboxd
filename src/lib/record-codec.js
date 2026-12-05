@@ -1,17 +1,42 @@
-// Versioned record schema (v2) and non-mutating legacy v1 decoder.
+// Versioned record schema (v2 storage) supporting Broke Club v2 (15Q USD) and legacy v1 decoding without mutation.
 
-import { QUIZ_ID, QUIZ_VERSION, replayRun } from './broke-club-v1.js';
+import {
+  QUIZ_ID as V1_QUIZ_ID,
+  QUIZ_VERSION as V1_VERSION,
+  replayRun as replayRunV1,
+} from './broke-club-v1.js';
+import {
+  QUIZ_ID as V2_QUIZ_ID,
+  QUIZ_VERSION as V2_VERSION,
+  replayRun as replayRunV2,
+} from './broke-club-v2.js';
 
 export const RECORD_SCHEMA_VERSION = 2;
+export const ACTIVE_QUIZ_ID = V2_QUIZ_ID;
+export const ACTIVE_QUIZ_VERSION = V2_VERSION;
 export const TOKEN_REGEX = /^[a-f0-9]{64}$/;
 
 export function isValidToken(value) {
   return typeof value === 'string' && TOKEN_REGEX.test(value);
 }
 
+export function replayByVersion(quizId, quizVersion, answers) {
+  if (quizId === V2_QUIZ_ID && quizVersion === V2_VERSION) {
+    return replayRunV2(answers);
+  }
+  if (quizId === V1_QUIZ_ID && quizVersion === V1_VERSION) {
+    return replayRunV1(answers);
+  }
+  return {
+    valid: false,
+    code: 'UNSUPPORTED_QUIZ_VERSION',
+    message: `Unsupported quiz version: ${quizId}@${quizVersion}`,
+  };
+}
+
 export function createChallengeRecord({
-  quizId = QUIZ_ID,
-  quizVersion = QUIZ_VERSION,
+  quizId = ACTIVE_QUIZ_ID,
+  quizVersion = ACTIVE_QUIZ_VERSION,
   now = new Date(),
 } = {}) {
   const createdAt = now instanceof Date ? now.toISOString() : String(now);
@@ -39,8 +64,8 @@ export function buildSubmittedRecord(existingRecord, answers, { now = new Date()
 }
 
 /**
- * Decodes either a legacy record (`{ answers: null | number[] }`) or a v2 record
- * WITHOUT mutating the input object.
+ * Decodes either a legacy v1 record (`{ answers: null | number[] }`) or a v2 record
+ * (pointing to broke-club v1 or v2) WITHOUT mutating the input object.
  */
 export function decodeStoredRecord(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
@@ -49,12 +74,11 @@ export function decodeStoredRecord(raw) {
 
   const isLegacy = raw.schemaVersion === undefined && raw.quizId === undefined;
   const schemaVersion = isLegacy ? 1 : raw.schemaVersion;
-  const quizId = isLegacy ? QUIZ_ID : raw.quizId;
-  const quizVersion = isLegacy ? QUIZ_VERSION : raw.quizVersion;
+  const quizId = isLegacy ? V1_QUIZ_ID : raw.quizId;
+  const quizVersion = isLegacy ? V1_VERSION : raw.quizVersion;
   const createdAt = typeof raw.createdAt === 'string' ? raw.createdAt : null;
   const submittedAt = typeof raw.submittedAt === 'string' ? raw.submittedAt : null;
 
-  // Support both top-level `answers` (legacy & v2) and future `submission.answers`
   const rawAnswers =
     raw.answers !== undefined
       ? raw.answers
@@ -62,7 +86,10 @@ export function decodeStoredRecord(raw) {
         ? raw.submission.answers
         : null;
 
-  if (quizId !== QUIZ_ID || quizVersion !== QUIZ_VERSION) {
+  if (
+    quizId !== V1_QUIZ_ID ||
+    (quizVersion !== V1_VERSION && quizVersion !== V2_VERSION)
+  ) {
     return {
       valid: false,
       code: 'UNSUPPORTED_QUIZ_VERSION',
@@ -85,10 +112,8 @@ export function decodeStoredRecord(raw) {
     };
   }
 
-  const outcome = replayRun(rawAnswers);
+  const outcome = replayByVersion(quizId, quizVersion, rawAnswers);
   if (!outcome.valid) {
-    // Legacy records before server-side replay validation may have unusual lengths;
-    // still surface them cleanly if every choice index is valid 0-3 and within 1..30.
     if (
       isLegacy &&
       Array.isArray(rawAnswers) &&

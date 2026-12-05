@@ -19,18 +19,18 @@ test('Hintboxd homepage communicates secret gift discovery and preserves legacy 
   );
 });
 
-test('player route uses completely separate BuzzFeed QuizPop identity with zero gift or Hintboxd copy', () => {
+test('player route uses BuzzFeed QuizPop identity with images, 1-paragraph verdict, and zero gift/Hintboxd copy', () => {
   const playHtml = fs.readFileSync('play.html', 'utf8');
   const playApp = fs.readFileSync('src/quizpop/QuizPopApp.jsx', 'utf8');
   const playCss = fs.readFileSync('src/quizpop/quizpop.css', 'utf8');
-  const engine = fs.readFileSync('src/lib/broke-club-v1.js', 'utf8');
+  const engine = fs.readFileSync('src/lib/broke-club-v2.js', 'utf8');
   const utils = fs.readFileSync('src/lib/client-utils.js', 'utf8');
 
   for (const [name, content] of [
     ['play.html', playHtml],
     ['QuizPopApp.jsx', playApp],
     ['quizpop.css', playCss],
-    ['broke-club-v1.js', engine],
+    ['broke-club-v2.js', engine],
     ['client-utils.js', utils],
   ]) {
     assert.doesNotMatch(content, /gift|birthday|wishlist/i, `${name} must contain no gift copy`);
@@ -38,8 +38,11 @@ test('player route uses completely separate BuzzFeed QuizPop identity with zero 
     assert.doesNotMatch(content, /host-analysis/i, `${name} must never import host analysis`);
   }
 
-  assert.match(playApp, /Play without sharing/, 'Player verdict must offer explicit Play without sharing option');
-  assert.match(playApp, /Share all choices with challenger/, 'Player verdict must keep optional share action');
+  // Player results page should show personality paragraph + image, without removed widgets
+  assert.match(playApp, /verdictImage/, 'Player result should render verdict situation image');
+  assert.match(playApp, /personalityParagraph/, 'Player result should render 1-paragraph personality summary');
+  assert.doesNotMatch(playApp, /Ending day|Decisions made|Biggest bill|Copy score|Play without sharing/i);
+  assert.match(playApp, /Share all choices with challenger/, 'Player verdict keeps optional share action');
 });
 
 test('built dist/play.html and all of its JS/CSS chunks are completely isolated from host & Hintboxd code', () => {
@@ -64,7 +67,7 @@ test('built dist/play.html and all of its JS/CSS chunks are completely isolated 
   }
 });
 
-test('host entry has noindex, global copy has no regional Malayalam words, and hero hint is removed', () => {
+test('global platform has no Malayalam words, no sibling references, and no hero dust helper text', () => {
   const hostHtml = fs.readFileSync('host/index.html', 'utf8');
   assert.match(hostHtml, /noindex,\s*nofollow/i);
   assert.equal(fs.existsSync('public/questions.js'), false, 'Duplicate public/questions.js should remain removed');
@@ -75,13 +78,17 @@ test('host entry has noindex, global copy has no regional Malayalam words, and h
     'src/hintboxd/HostApp.jsx',
     'src/hintboxd/ClueArcShowcase.jsx',
     'src/hintboxd/HintboxdFooter.jsx',
+    'src/hintboxd/PreviewModal.jsx',
+    'src/lib/challenges-catalog.js',
     'src/lib/broke-club-v1.js',
+    'src/lib/broke-club-v2.js',
     'src/lib/host-analysis.js',
     'src/quizpop/QuizPopApp.jsx',
   ];
   for (const file of srcFiles) {
     const text = fs.readFileSync(file, 'utf8');
     assert.doesNotMatch(text, /\bamma\b|\bedi+\b/i, `${file} must not contain regional Malayalam words`);
+    assert.doesNotMatch(text, /sibling/i, `${file} must not contain sibling references`);
   }
   const hero = fs.readFileSync('src/hintboxd/GiftHero.jsx', 'utf8');
   assert.doesNotMatch(hero, /scatter gold dust/i, 'Hero helper text should be removed');

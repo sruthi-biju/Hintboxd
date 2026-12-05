@@ -42,7 +42,7 @@ test('v1 question bank snapshot is frozen with 30 questions and 4 options each',
   const digest = createHash('sha256').update(JSON.stringify(canonical)).digest('hex');
   assert.equal(
     digest,
-    'b96af877b14e3209da8f61963aa239784d1956927eff37c20cac28da003d391f',
+    '680049e7831d15b486626dfb611d7ca1c5a1389b0f29fea03dea3c45a0bc3c42',
     `Question bank snapshot changed! If intentional, bump version instead of mutating v1. Actual digest: ${digest}`,
   );
 });

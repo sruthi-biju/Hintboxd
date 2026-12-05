@@ -4,74 +4,67 @@ import { ArrowRight, Gift } from 'lucide-react';
 
 const DECODER_EXAMPLES = [
   {
-    emoji: '🎧',
     label: '2% battery',
-    round: 'Round 05 · FREE',
-    decoyChoice: '“Phone dies at 2% — Music cut off”',
-    clueCategory: 'Music',
-    giftIdea: 'Vinyl-style custom playlist print, concert tickets together, or sleek audio carry case.',
+    round: 'Choice 03 · FREE',
+    decoyChoice: '“Phone hits 2% — My playlist cutting off mid-song”',
+    clueCategory: 'Music & Audio',
+    giftIdea: 'Custom vinyl playlist print, live concert tickets together, or a sleek audio carry case.',
     checkNote: 'Check their favourite artist and whether they already own good headphones.',
-    poster: '/posters/aura-check.jpg',
+    image: '/quiz-art/music-headphones.jpg',
   },
   {
-    emoji: '📷',
     label: 'Sponsor drop',
-    round: 'Round 10 · FREE',
-    decoyChoice: '“Free sponsor drop — 📸 Instant camera”',
-    clueCategory: 'Photography & memories',
-    giftIdea: 'Printed mini album of shared memories, instant film packs, or a vintage camera strap.',
+    round: 'Choice 05 · FREE',
+    decoyChoice: '“Free sponsor drop — Vintage instant film camera”',
+    clueCategory: 'Photography & Memories',
+    giftIdea: 'Printed mini album of shared memories, instant film packs, or an aesthetic woven strap.',
     checkNote: 'Check if they already own a camera and just need film before buying hardware.',
-    poster: '/posters/main-character.jpg',
+    image: '/quiz-art/instant-camera.jpg',
   },
   {
-    emoji: '📓',
     label: 'Lost luggage',
-    round: 'Round 15 · FREE',
-    decoyChoice: '“Replace first — 📓 Journal and pens”',
-    clueCategory: 'Creative time',
+    round: 'Choice 12 · FREE',
+    decoyChoice: '“Replace first — My journal and favourite pens”',
+    clueCategory: 'Creative Time & Making',
     giftIdea: 'Dotted journal with quality brush pens, curated stationery, or a pottery workshop.',
-    checkNote: 'Check which medium they actually use so you don’t duplicate supplies.',
-    poster: '/posters/broke-club.jpg',
+    checkNote: 'Check which medium they actually use so you do not duplicate supplies.',
+    image: '/quiz-art/journal-pens.jpg',
   },
   {
-    emoji: '🌲',
-    label: 'Jet colour',
-    round: 'Round 17 · FREE',
-    decoyChoice: '“Private jet colour — 🌲 Forest green”',
-    clueCategory: 'Colour palette cue',
+    label: 'Car colour',
+    round: 'Choice 09 · FREE',
+    decoyChoice: '“Weekend getaway car — Deep forest green”',
+    clueCategory: 'Colour Palette Cue',
     giftIdea: 'Guides the exact shade for bags, desk mats, throws, or wrapping paper.',
-    checkNote: 'Free round with zero cash penalty — pure aesthetic preference.',
-    poster: '/posters/survival-mode.jpg',
+    checkNote: 'Free choice with zero cash penalty — pure aesthetic preference.',
+    image: '/quiz-art/forest-green.jpg',
   },
   {
-    emoji: '📚',
     label: '20 min boarding',
-    round: 'Round 13 · FREE',
-    decoyChoice: '“Vanish before boarding — 📚 Bookshop”',
-    clueCategory: 'Cosy evenings',
+    round: 'Choice 08 · FREE',
+    decoyChoice: '“Vanish before boarding — Airport bookshop & stationery”',
+    clueCategory: 'Cosy Evenings & Comfort',
     giftIdea: 'Special-edition book from an author they love paired with a soft throw or reading light.',
-    checkNote: 'Peek at their shelf or Goodreads to avoid buying a duplicate title.',
-    poster: '/posters/night-shift.jpg',
+    checkNote: 'Peek at their shelf or reading list to avoid buying a duplicate title.',
+    image: '/quiz-art/indie-bookshop.jpg',
   },
   {
-    emoji: '🫶',
-    label: 'Favourite flex',
-    round: 'Round 24 · FREE',
-    decoyChoice: '“Favourite flex — 🫶 Someone remembered”',
-    clueCategory: 'Gift sensibility',
-    giftIdea: 'Sentimental, personal-memory gifts will land 10× harder than an expensive generic item.',
-    checkNote: 'Pair any main gift with a small callback to an inside joke or memory.',
-    poster: '/posters/main-character.jpg',
+    label: 'Quiet flex',
+    round: 'Choice 13 · FREE',
+    decoyChoice: '“Quiet flex — Someone remembered I mentioned this”',
+    clueCategory: 'Gift Sensibility',
+    giftIdea: 'Sentimental, personal-memory gifts will land 10x harder than an expensive generic item.',
+    checkNote: 'Pair any main gift with a small callback to an inside joke or shared memory.',
+    image: '/quiz-art/scrapbook-memories.jpg',
   },
   {
-    emoji: '🖥️',
     label: 'Final upgrade',
-    round: 'Round 29 · FREE',
-    decoyChoice: '“Last free upgrade — 🖥️ Better desk setup”',
-    clueCategory: 'Tech & desk setup',
+    round: 'Choice 15 · FREE',
+    decoyChoice: '“Final free upgrade — Dream minimalist desk setup”',
+    clueCategory: 'Tech & Desk Setup',
     giftIdea: 'Ambient monitor light bar, wrist rest, colour-matched desk mat, or cable organiser.',
-    checkNote: 'Check their laptop/desk colour palette before ordering.',
-    poster: '/posters/night-shift.jpg',
+    checkNote: 'Check their device ecosystem and desk colour palette before ordering.',
+    image: '/quiz-art/desk-setup.jpg',
   },
 ];
 
@@ -99,8 +92,8 @@ export function ClueArcShowcase({ onTryCreate }) {
           <span className="hb-eyebrow">
             <Gift size={13} /> INSIDE THE SECRET DECODER
           </span>
-          <h2>See how playful answers turn into real gift clues</h2>
-          <p>Hover or tap any card in the arch to watch how Hintboxd decodes a decoy quiz pick.</p>
+          <h2>See how playful answers turn into a full gift-picking guide</h2>
+          <p>Hover or tap any card in the arch to watch how Hintboxd translates a quiz choice into gift predictions.</p>
         </div>
 
         <div className="hb-arc-stage">
@@ -140,18 +133,14 @@ export function ClueArcShowcase({ onTryCreate }) {
                 onClick={() => setSelectedIdx(idx)}
                 aria-label={`Inspect clue: ${scene.label}`}
               >
-                <img src={scene.poster} alt="" aria-hidden="true" />
+                <img src={scene.image} alt="" aria-hidden="true" />
                 <div className="hb-arc-tile-scrim" aria-hidden="true" />
-                <span className="hb-arc-tile-emoji" aria-hidden="true">
-                  {scene.emoji}
-                </span>
                 <span className="hb-arc-tile-label">{scene.label}</span>
               </motion.button>
             );
           })}
         </div>
 
-        {/* Live Decoy -> Unwrapped Gift Clue Translation Card (strictly below the arch, zero overlap) */}
         <div className="hb-decoder-wrap">
           <AnimatePresence mode="wait">
             <motion.div
@@ -165,7 +154,7 @@ export function ClueArcShowcase({ onTryCreate }) {
               <div className="hb-decoder-col decoy">
                 <span className="hb-decoder-tag">WHAT THEY TAP ON QUIZPOP! · {active.round}</span>
                 <div className="hb-decoder-choice">{active.decoyChoice}</div>
-                <span className="hb-decoder-note">Feels like a normal funny quiz choice.</span>
+                <span className="hb-decoder-note">Feels like a normal visual moodboard quiz choice.</span>
               </div>
 
               <div className="hb-decoder-arrow" aria-hidden="true">

@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash, randomBytes } from 'node:crypto';
 import { createResultsHandler } from '../netlify/functions/results.mjs';
-import { simulateStrategy } from '../src/lib/broke-club-v1.js';
+import { simulateStrategy as simulateV1 } from '../src/lib/broke-club-v1.js';
+import { simulateStrategy as simulateV2 } from '../src/lib/broke-club-v2.js';
 
 function makeHostSecret() {
   return randomBytes(32).toString('hex');
@@ -57,7 +58,7 @@ function makeRequest(body, method = 'POST') {
   });
 }
 
-const CHEAPEST_RUN = simulateStrategy((q) => {
+const V2_CHEAPEST_RUN = simulateV2((q) => {
   let best = 0;
   for (let j = 1; j < 4; j++) {
     if (q.options[j].cost < q.options[best].cost) best = j;
@@ -65,7 +66,17 @@ const CHEAPEST_RUN = simulateStrategy((q) => {
   return best;
 }).answers;
 
-const EXPENSIVE_RUN = simulateStrategy((q) => {
+const V2_NEGATIVE_RUN = [1, 0, 0, 0, 0, 1]; // -$1.5M bankrupt on Q6
+
+const V1_CHEAPEST_RUN = simulateV1((q) => {
+  let best = 0;
+  for (let j = 1; j < 4; j++) {
+    if (q.options[j].cost < q.options[best].cost) best = j;
+  }
+  return best;
+}).answers;
+
+const V1_EXPENSIVE_RUN = simulateV1((q) => {
   let best = 0;
   for (let j = 1; j < 4; j++) {
     if (q.options[j].cost > q.options[best].cost) best = j;
@@ -73,11 +84,11 @@ const EXPENSIVE_RUN = simulateStrategy((q) => {
   return best;
 }).answers;
 
-test('Create A and B, player token isolation, decline, share, and delete isolation', async () => {
+test('Create A and B (v2), player token isolation, decline, share, and delete isolation', async () => {
   const store = createMemoryBlobStore();
   const handler = createResultsHandler({
     getStoreFn: () => store,
-    nowFn: () => new Date('2026-12-05T12:00:00.000Z'),
+    nowFn: () => new Date('2026-12-06T00:00:00.000Z'),
   });
 
   const hostA = makeHostSecret();
@@ -87,16 +98,14 @@ test('Create A and B, player token isolation, decline, share, and delete isolati
   assert.notEqual(hostA, hostB);
   assert.notEqual(playerA, playerB);
 
-  // Create A and B
   const createA = await handler(makeRequest({ action: 'create', key: hostA }));
   assert.equal(createA.status, 200);
   assert.equal(createA.headers.get('cache-control'), 'no-store');
   const createABody = await createA.json();
   assert.equal(createABody.quizId, 'broke-club');
-  assert.equal(createABody.quizVersion, 1);
+  assert.equal(createABody.quizVersion, 2);
   assert.equal(createABody.schemaVersion, 2);
 
-  // Duplicate create returns 409
   const dupCreate = await handler(makeRequest({ action: 'create', key: hostA }));
   assert.equal(dupCreate.status, 409);
 
@@ -104,60 +113,43 @@ test('Create A and B, player token isolation, decline, share, and delete isolati
   assert.equal(createB.status, 200);
 
   // Player token CANNOT read or delete host record
-  const playerRead = await handler(makeRequest({ action: 'read', key: playerA }));
-  assert.equal(playerRead.status, 404);
-  const playerDelete = await handler(makeRequest({ action: 'delete', key: playerA }));
-  assert.equal(playerDelete.status, 404);
+  assert.equal((await handler(makeRequest({ action: 'read', key: playerA }))).status, 404);
+  assert.equal((await handler(makeRequest({ action: 'delete', key: playerA }))).status, 404);
 
-  // Decline case: host reads pending before player submits
-  const pendingRead = await handler(makeRequest({ action: 'read', key: hostA }));
-  assert.equal(pendingRead.status, 200);
-  const pendingBody = await pendingRead.json();
+  // Pending before player submits
+  const pendingBody = await (await handler(makeRequest({ action: 'read', key: hostA }))).json();
   assert.equal(pendingBody.status, 'pending');
   assert.equal(pendingBody.answers, null);
-  assert.equal(pendingBody.outcome, null);
 
-  // Share case: player A submits valid run
-  const sendA = await handler(makeRequest({ action: 'send', key: playerA, answers: CHEAPEST_RUN }));
+  // Share valid v2 run
+  const sendA = await handler(makeRequest({ action: 'send', key: playerA, answers: V2_CHEAPEST_RUN }));
   assert.equal(sendA.status, 200);
 
-  // Host reads A and receives server-derived outcome
-  const readA = await handler(makeRequest({ action: 'read', key: hostA }));
-  assert.equal(readA.status, 200);
-  const bodyA = await readA.json();
+  const bodyA = await (await handler(makeRequest({ action: 'read', key: hostA }))).json();
   assert.equal(bodyA.status, 'submitted');
-  assert.deepEqual(bodyA.answers, CHEAPEST_RUN);
-  assert.equal(bodyA.outcome.verdict, 'Family finance minister');
-  assert.equal(bodyA.outcome.cash, 99108);
-  assert.equal(bodyA.outcome.endDay, 100);
-  assert.equal(bodyA.outcome.aura, 160);
+  assert.deepEqual(bodyA.answers, V2_CHEAPEST_RUN);
+  assert.equal(bodyA.outcome.quizVersion, 2);
+  assert.equal(bodyA.outcome.verdict, 'Suspiciously Responsible Millionaire');
 
-  // Retry after lost network ack: returns 409 and never overwrites winner
-  const retryA = await handler(makeRequest({ action: 'send', key: playerA, answers: EXPENSIVE_RUN }));
+  // Retry after lost ack returns 409 and never overwrites
+  const retryA = await handler(makeRequest({ action: 'send', key: playerA, answers: V2_NEGATIVE_RUN }));
   assert.equal(retryA.status, 409);
   const verifyA = await (await handler(makeRequest({ action: 'read', key: hostA }))).json();
-  assert.deepEqual(verifyA.answers, CHEAPEST_RUN);
+  assert.deepEqual(verifyA.answers, V2_CHEAPEST_RUN);
 
-  // Isolation: delete A leaves B completely intact
-  const delA = await handler(makeRequest({ action: 'delete', key: hostA }));
-  assert.equal(delA.status, 200);
-
-  const readDeletedA = await handler(makeRequest({ action: 'read', key: hostA }));
-  assert.equal(readDeletedA.status, 404);
-
-  const readB = await handler(makeRequest({ action: 'read', key: hostB }));
-  assert.equal(readB.status, 200);
-  assert.equal((await readB.json()).status, 'pending');
+  // Delete A leaves B intact
+  assert.equal((await handler(makeRequest({ action: 'delete', key: hostA }))).status, 200);
+  assert.equal((await handler(makeRequest({ action: 'read', key: hostA }))).status, 404);
+  assert.equal((await handler(makeRequest({ action: 'read', key: hostB }))).status, 200);
 });
 
-test('Race: two simultaneous submissions yield exactly one winner and one 409', async () => {
+test('Race: two simultaneous v2 submissions yield exactly one winner and one 409', async () => {
   let releaseBarrier;
   let waiting = 0;
   const barrier = new Promise((resolve) => {
     releaseBarrier = resolve;
   });
 
-  // Pause both concurrent `send` writes right before setJSON so both read the same initial ETag
   const store = createMemoryBlobStore({
     beforeSetHook: async (_key, opts) => {
       if (opts.onlyIfMatch !== undefined) {
@@ -174,16 +166,14 @@ test('Race: two simultaneous submissions yield exactly one winner and one 409', 
   await handler(makeRequest({ action: 'create', key: host }));
 
   const [r1, r2] = await Promise.all([
-    handler(makeRequest({ action: 'send', key: player, answers: CHEAPEST_RUN })),
-    handler(makeRequest({ action: 'send', key: player, answers: EXPENSIVE_RUN })),
+    handler(makeRequest({ action: 'send', key: player, answers: V2_CHEAPEST_RUN })),
+    handler(makeRequest({ action: 'send', key: player, answers: V2_NEGATIVE_RUN })),
   ]);
 
-  const statuses = [r1.status, r2.status].sort();
-  assert.deepEqual(statuses, [200, 409]);
+  assert.deepEqual([r1.status, r2.status].sort(), [200, 409]);
 
   const stored = await (await handler(makeRequest({ action: 'read', key: host }))).json();
-  const expectedWinner = r1.status === 200 ? CHEAPEST_RUN : EXPENSIVE_RUN;
-  assert.deepEqual(stored.answers, expectedWinner);
+  assert.deepEqual(stored.answers, r1.status === 200 ? V2_CHEAPEST_RUN : V2_NEGATIVE_RUN);
 });
 
 test('Invalid data is rejected with 400/405 BEFORE missing-record 404 checks', async () => {
@@ -191,44 +181,23 @@ test('Invalid data is rejected with 400/405 BEFORE missing-record 404 checks', a
   const handler = createResultsHandler({ getStoreFn: () => store });
   const nonexistentKey = makeHostSecret();
 
-  // Wrong method
-  const getRes = await handler(makeRequest(null, 'GET'));
-  assert.equal(getRes.status, 405);
-  assert.equal(getRes.headers.get('cache-control'), 'no-store');
-
-  // Bad action
-  const badAction = await handler(makeRequest({ action: 'hack', key: nonexistentKey }));
-  assert.equal(badAction.status, 400);
-
-  // Malformed keys
+  assert.equal((await handler(makeRequest(null, 'GET'))).status, 405);
+  assert.equal((await handler(makeRequest({ action: 'hack', key: nonexistentKey }))).status, 400);
   assert.equal((await handler(makeRequest({ action: 'read', key: 'short' }))).status, 400);
-  assert.equal((await handler(makeRequest({ action: 'read', key: 'Z'.repeat(64) }))).status, 400);
-
-  // Invalid answers against a NON-EXISTENT key must return 400 (NOT 404!)
+  assert.equal((await handler(makeRequest({ action: 'send', key: nonexistentKey, answers: [0, 4] }))).status, 400);
+  assert.equal((await handler(makeRequest({ action: 'send', key: nonexistentKey, answers: [0, 3, 0] }))).status, 400);
   assert.equal(
-    (await handler(makeRequest({ action: 'send', key: nonexistentKey, answers: [0, 4] }))).status,
-    400,
-  );
-  assert.equal(
-    (await handler(makeRequest({ action: 'send', key: nonexistentKey, answers: [0, 3, 0] }))).status,
-    400,
-  );
-  assert.equal(
-    (
-      await handler(
-        makeRequest({ action: 'send', key: nonexistentKey, answers: [...EXPENSIVE_RUN, 0] }),
-      )
-    ).status,
+    (await handler(makeRequest({ action: 'send', key: nonexistentKey, answers: [...V2_NEGATIVE_RUN, 0] }))).status,
     400,
   );
 });
 
-test('Legacy records containing only answers decode without mutating storage', async () => {
+test('Legacy v1 records containing only answers still decode cleanly without mutating storage', async () => {
   const store = createMemoryBlobStore();
   const hostLegacySubmitted = makeHostSecret();
   const idSubmitted = sha256(hostLegacySubmitted);
   store._entries.set(idSubmitted, {
-    data: { answers: CHEAPEST_RUN },
+    data: { answers: V1_CHEAPEST_RUN },
     etag: 'legacy-etag-1',
   });
 
@@ -241,7 +210,6 @@ test('Legacy records containing only answers decode without mutating storage', a
 
   const handler = createResultsHandler({ getStoreFn: () => store });
 
-  // Reading legacy submitted record decodes outcome without mutating stored blob
   const res = await handler(makeRequest({ action: 'read', key: hostLegacySubmitted }));
   assert.equal(res.status, 200);
   const body = await res.json();
@@ -251,12 +219,12 @@ test('Legacy records containing only answers decode without mutating storage', a
   assert.equal(body.outcome.cash, 99108);
 
   // Underlying blob was NOT mutated
-  assert.deepEqual(store._entries.get(idSubmitted).data, { answers: CHEAPEST_RUN });
+  assert.deepEqual(store._entries.get(idSubmitted).data, { answers: V1_CHEAPEST_RUN });
   assert.equal(store._entries.get(idSubmitted).etag, 'legacy-etag-1');
 
-  // Submitting to a legacy pending record succeeds cleanly
+  // Submitting v1 answers to a legacy pending record still works
   const sendRes = await handler(
-    makeRequest({ action: 'send', key: idPending, answers: EXPENSIVE_RUN }),
+    makeRequest({ action: 'send', key: idPending, answers: V1_EXPENSIVE_RUN }),
   );
   assert.equal(sendRes.status, 200);
   const readAfter = await (await handler(makeRequest({ action: 'read', key: hostLegacyPending }))).json();

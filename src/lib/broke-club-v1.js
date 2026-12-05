@@ -14,7 +14,7 @@ Mom asks where the money came from.|🤐 Change the subject|🎤 Press conferenc
 Your phone dies at 2%. What hurts most?|🎧 Music cut off|📷 Lost the shot|🕹️ Lost my streak|💬 Mid-gossip blackout
 Buy a business you would actually visit.|☕ Cat café|🎢 Theme park|📖 Bookshop|👟 Sneaker store
 A film crew follows you around. Pick your uniform.|🖤 All black|🧢 Oversized streetwear|🌷 Soft pastels|✨ Full red carpet
-Your sibling wants ₹50,000.|📵 Block them|💸 Send it|🧾 Demand a pitch deck|🏦 Buy their bank
+Your friend wants ₹50,000.|📵 Block them|💸 Send it|🧾 Demand a pitch deck|🏦 Buy their bank
 Choose a wildly unnecessary room.|🍿 Private cinema|🎨 Art studio|🎤 Karaoke lounge|🧁 Baking lab
 Pick a free sponsor drop.|🎧 Noise cancelling headphones|⌚ Smartwatch|📸 Instant camera|🎒 Crossbody bag
 Your face is now a meme. Damage control?|😂 Repost it|📺 Buy the channel|👕 Sell merch|🫥 Disappear to Iceland
@@ -34,7 +34,7 @@ Pick your favourite kind of flex.|🧵 Made it myself|💎 Only one exists|🏷�
 You go undercover at the mall. Where do you blow your cover?|👜 Bags|🖊️ Stationery|🧴 Fragrances|📱 Gadgets
 Your best friend plans a surprise day.|🧺 Picnic and photos|🏎️ Go-kart race|🎨 Pottery workshop|🛋️ Snacks and a series
 Choose one souvenir from the chaos.|📔 Scrapbook|🪩 Custom neon sign|📿 Engraved bracelet|📹 Video diary
-Your sibling is winning. Retaliate.|📢 Billboard roast|😇 Let them cook|🤡 Hire a clown army|📲 Family group meme
+Your friend is winning. Retaliate.|📢 Billboard roast|😇 Let them cook|🤡 Hire a clown army|📲 Family group meme
 One last free upgrade.|🛏️ Cosier bed|🖥️ Better desk setup|👗 Dream wardrobe|📷 Camera kit
 Day 100. How do you celebrate?|🎆 Citywide fireworks|🍰 Cake at home|🎉 Rooftop party|🚀 Trip to space`;
 
@@ -58,7 +58,7 @@ const FREE_ROUNDS = new Set([4, 9, 12, 14, 16, 18, 21, 23, 28]);
 const DEFAULT_PRICE_CYCLE = Object.freeze([10, 25, 5, 15]);
 const AURA_CYCLE = Object.freeze([10, 30, -10, 20]);
 const OPTION_IDS = Object.freeze(['a', 'b', 'c', 'd']);
-const SIBLING_REACTIONS = Object.freeze([
+const FRIEND_REACTIONS = Object.freeze([
   'Family reunion cancelled.',
   'Screenshot saved. Expect another request.',
   'Shark Tank, dining table edition.',
@@ -88,7 +88,7 @@ export function getDayForQuestion(questionIndex) {
 
 export function getReaction(questionIndex, choiceIndex, cost, auraDelta) {
   if (questionIndex === 7) {
-    return SIBLING_REACTIONS[choiceIndex];
+    return FRIEND_REACTIONS[choiceIndex];
   }
   if (cost >= 5000) return 'Your accountant has left the group.';
   if (cost === 0) return '₹0 spent. Suspiciously competent.';

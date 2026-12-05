@@ -1,9 +1,20 @@
 // Host-only gift clue & beginner gift-picking guide engine for Broke Club v1.
 // NEVER import this module from player-facing routes (/play.html).
 
-import { QUIZ_ID, QUIZ_VERSION, STARTING_CASH, replayRun } from './broke-club-v1.js';
+import {
+  QUIZ_ID,
+  STARTING_CASH as V1_STARTING_CASH,
+  TOTAL_QUESTIONS as V1_TOTAL_QUESTIONS,
+  replayRun as replayRunV1,
+} from './broke-club-v1.js';
+import {
+  QUIZ_VERSION as V2_VERSION,
+  STARTING_CASH as V2_STARTING_CASH,
+  TOTAL_QUESTIONS as V2_TOTAL_QUESTIONS,
+  replayRun as replayRunV2,
+} from './broke-club-v2.js';
 
-export const ANALYSIS_VERSION = 3;
+export const ANALYSIS_VERSION = 4;
 
 const CATEGORIES = Object.freeze({
   music: {
@@ -168,6 +179,77 @@ const CATEGORIES = Object.freeze({
     },
     whatToCheck: 'Check their device ecosystem (iOS/Android, laptop model) and current desk setup before buying hardware.',
   },
+});
+
+const OPTION_SIGNALS_V2 = Object.freeze({
+  '0:2': [{ category: 'food', weight: 1, context: 'first-splurge' }],
+  '1:0': [{ category: 'experiences', weight: 1, context: 'living-vibe' }],
+  '1:1': [{ category: 'cosy', weight: 2, context: 'living-vibe' }],
+  '1:3': [{ category: 'cosy', weight: 1, context: 'room-comfort' }],
+  '2:0': [{ category: 'music', weight: 3, context: 'daily-habit' }],
+  '2:1': [{ category: 'photography', weight: 3, context: 'daily-habit' }],
+  '2:2': [{ category: 'gaming', weight: 3, context: 'daily-habit' }],
+  '3:1': [{ category: 'style', weight: 2, context: 'streetwear' }],
+  '4:0': [{ category: 'music', weight: 3, context: 'audio-gear' }],
+  '4:1': [{ category: 'tech', weight: 3, context: 'wearable' }],
+  '4:2': [{ category: 'photography', weight: 3, context: 'camera-gear' }],
+  '4:3': [{ category: 'style', weight: 3, context: 'accessories' }],
+  '5:0': [
+    { category: 'cosy', weight: 2, context: 'hangout' },
+    { category: 'food', weight: 2, context: 'cafe' },
+  ],
+  '5:1': [{ category: 'experiences', weight: 2, context: 'thrills' }],
+  '5:2': [{ category: 'cosy', weight: 2, context: 'books' }],
+  '5:3': [{ category: 'style', weight: 2, context: 'footwear' }],
+  '6:0': [{ category: 'cosy', weight: 2, context: 'entertainment' }],
+  '6:1': [{ category: 'creative', weight: 2, context: 'making' }],
+  '6:2': [{ category: 'music', weight: 2, context: 'singing' }],
+  '6:3': [{ category: 'food', weight: 2, context: 'baking' }],
+  '7:0': [{ category: 'style', weight: 3, context: 'beauty-selfcare' }],
+  '7:1': [{ category: 'food', weight: 3, context: 'snacks' }],
+  '7:2': [
+    { category: 'cosy', weight: 3, context: 'books' },
+    { category: 'creative', weight: 2, context: 'stationery' },
+  ],
+  '7:3': [{ category: 'tech', weight: 3, context: 'gadgets' }],
+  '9:0': [
+    { category: 'gaming', weight: 2, context: 'travel' },
+    { category: 'experiences', weight: 2, context: 'travel' },
+  ],
+  '9:1': [{ category: 'cosy', weight: 2, context: 'travel' }],
+  '9:2': [{ category: 'experiences', weight: 2, context: 'travel' }],
+  '9:3': [
+    { category: 'experiences', weight: 2, context: 'travel' },
+    { category: 'food', weight: 2, context: 'street-food' },
+  ],
+  '11:0': [{ category: 'style', weight: 3, context: 'jewellery' }],
+  '11:1': [{ category: 'style', weight: 3, context: 'beauty-selfcare' }],
+  '11:2': [{ category: 'music', weight: 3, context: 'audio-gear' }],
+  '11:3': [{ category: 'creative', weight: 3, context: 'journaling' }],
+  '12:0': [{ category: 'creative', weight: 3, context: 'diy-craft' }],
+  '13:0': [
+    { category: 'photography', weight: 2, context: 'outing' },
+    { category: 'experiences', weight: 2, context: 'outing' },
+  ],
+  '13:1': [
+    { category: 'experiences', weight: 2, context: 'thrills' },
+    { category: 'gaming', weight: 1, context: 'competitive' },
+  ],
+  '13:2': [
+    { category: 'creative', weight: 2, context: 'workshop' },
+    { category: 'experiences', weight: 2, context: 'workshop' },
+  ],
+  '13:3': [
+    { category: 'cosy', weight: 2, context: 'night-in' },
+    { category: 'food', weight: 2, context: 'snacks' },
+  ],
+  '14:0': [{ category: 'cosy', weight: 3, context: 'room-comfort' }],
+  '14:1': [
+    { category: 'tech', weight: 3, context: 'workspace' },
+    { category: 'gaming', weight: 1, context: 'workspace' },
+  ],
+  '14:2': [{ category: 'style', weight: 3, context: 'wardrobe' }],
+  '14:3': [{ category: 'photography', weight: 3, context: 'camera-gear' }],
 });
 
 const OPTION_SIGNALS = Object.freeze({
@@ -377,7 +459,11 @@ function buildCompetingExplanation(evidence) {
 function buildGiftProfile({ outcome, strongClues, isolatedHints, colourCue, styleCue, flexCue }) {
   const topIds = [...strongClues, ...isolatedHints].map((c) => c.id);
   const topPrimary = topIds[0] || null;
-  const cashRatio = outcome.cash / STARTING_CASH;
+  const isV2 = outcome.quizVersion === 2;
+  const startingCash = isV2 ? V2_STARTING_CASH : V1_STARTING_CASH;
+  const totalQ = isV2 ? V2_TOTAL_QUESTIONS : V1_TOTAL_QUESTIONS;
+  const startingLabel = isV2 ? '$10M' : '100%';
+  const cashRatio = outcome.cash / startingCash;
 
   let archetype = 'The Curious All-Rounder';
   let summary =
@@ -415,11 +501,11 @@ function buildGiftProfile({ outcome, strongClues, isolatedHints, colourCue, styl
 
   let strategyRead;
   if (outcome.bankrupt) {
-    strategyRead = `They spent aggressively and went bankrupt on Day ${outcome.endDay} (${outcome.answeredCount}/30 rounds). They were playing boldly for laughs — remember that unanswered later rounds do NOT mean dislike.`;
+    strategyRead = `They spent boldly and hit ${outcome.cashFormatted} after ${outcome.answeredCount} of ${totalQ} questions. They were playing for fun and drama — remember that unanswered later rounds never mean dislike.`;
   } else if (cashRatio >= 0.85) {
-    strategyRead = `They played super strategically and kept ${outcome.cashFormatted} of ₹100 Cr. Trust their FREE preference rounds most, and treat cheapest-in-round paid picks with a grain of salt.`;
+    strategyRead = `They played strategically and kept ${outcome.cashFormatted} of ${startingLabel}. Trust their FREE preference choices most, and treat low-cost paid choices with a grain of salt.`;
   } else {
-    strategyRead = `They played a balanced run across ${outcome.answeredCount} rounds, mixing sensible picks with fun splurges — giving a healthy spread of preference clues.`;
+    strategyRead = `They played a balanced run across ${outcome.answeredCount} of ${totalQ} questions, mixing sensible picks with fun splurges — giving a rich spread of preference clues.`;
   }
 
   const wrappingParts = [];
@@ -535,15 +621,27 @@ function buildBeginnerChecklist({ strongClues, isolatedHints, colourCue, flexCue
   return checklist;
 }
 
-export function analyzeSubmission(answersOrOutcome) {
-  const outcome =
-    Array.isArray(answersOrOutcome) ? replayRun(answersOrOutcome) : answersOrOutcome;
+export function analyzeSubmission(answersOrOutcome, { quizVersion = null } = {}) {
+  let outcome;
+  if (Array.isArray(answersOrOutcome)) {
+    const inferredVersion = quizVersion || (answersOrOutcome.length <= 15 ? V2_VERSION : 1);
+    outcome = inferredVersion === V2_VERSION ? replayRunV2(answersOrOutcome) : replayRunV1(answersOrOutcome);
+    if (!outcome.valid && !quizVersion) {
+      outcome = inferredVersion === V2_VERSION ? replayRunV1(answersOrOutcome) : replayRunV2(answersOrOutcome);
+    }
+  } else {
+    outcome = answersOrOutcome;
+  }
+
+  const version = outcome?.quizVersion || quizVersion || V2_VERSION;
+  const isV2 = version === V2_VERSION;
+  const totalQ = isV2 ? V2_TOTAL_QUESTIONS : V1_TOTAL_QUESTIONS;
 
   if (!outcome || !outcome.valid) {
     return {
       analysisVersion: ANALYSIS_VERSION,
       quizId: QUIZ_ID,
-      quizVersion: QUIZ_VERSION,
+      quizVersion: version,
       valid: false,
       strongClues: [],
       isolatedHints: [],
@@ -558,6 +656,12 @@ export function analyzeSubmission(answersOrOutcome) {
     };
   }
 
+  const signalTable = isV2 ? OPTION_SIGNALS_V2 : OPTION_SIGNALS;
+  const styleIdx = isV2 ? 3 : 6;
+  const colourIdx = isV2 ? 8 : 16;
+  const practicalIdx = isV2 ? 10 : 18;
+  const flexIdx = isV2 ? 12 : 23;
+
   const buckets = new Map();
   const practicalNotes = [];
   const vibeNotes = [];
@@ -566,7 +670,7 @@ export function analyzeSubmission(answersOrOutcome) {
   let flexCue = null;
 
   for (const step of outcome.steps) {
-    if (step.questionIndex === 18) {
+    if (step.questionIndex === practicalIdx) {
       const note = PRACTICAL_ANNOYANCES[step.choiceIndex];
       if (note) {
         practicalNotes.push({
@@ -580,7 +684,7 @@ export function analyzeSubmission(answersOrOutcome) {
       continue;
     }
 
-    if (step.questionIndex === 6) {
+    if (step.questionIndex === styleIdx) {
       const sg = STYLE_GUIDE[step.choiceIndex];
       styleCue = { round: step.round, label: step.label, choiceIndex: step.choiceIndex, ...sg };
       vibeNotes.push({
@@ -589,16 +693,16 @@ export function analyzeSubmission(answersOrOutcome) {
         label: step.label,
         detail: `${sg.name} — ${sg.tip}`,
       });
-    } else if (step.questionIndex === 16) {
+    } else if (step.questionIndex === colourIdx) {
       const cg = COLOUR_GUIDE[step.choiceIndex];
       colourCue = { round: step.round, label: step.label, choiceIndex: step.choiceIndex, ...cg };
       vibeNotes.push({
         round: step.round,
         topic: 'Colour palette',
         label: step.label,
-        detail: `${cg.name} (free round) — ${cg.tip}`,
+        detail: `${cg.name} (free choice) — ${cg.tip}`,
       });
-    } else if (step.questionIndex === 23) {
+    } else if (step.questionIndex === flexIdx) {
       const fg = FLEX_GUIDE[step.choiceIndex];
       flexCue = { round: step.round, label: step.label, choiceIndex: step.choiceIndex, ...fg };
       vibeNotes.push({
@@ -609,7 +713,7 @@ export function analyzeSubmission(answersOrOutcome) {
       });
     }
 
-    const signals = OPTION_SIGNALS[`${step.questionIndex}:${step.choiceIndex}`];
+    const signals = signalTable[`${step.questionIndex}:${step.choiceIndex}`];
     if (!signals) continue;
 
     const seenCategoriesForStep = new Set();
@@ -690,11 +794,11 @@ export function analyzeSubmission(answersOrOutcome) {
 
   let evidenceNote;
   if (hasStrongEvidence) {
-    evidenceNote = `Decoded ${strongClues.length} strong gift direction${strongClues.length === 1 ? '' : 's'} and ${isolatedHints.length} bonus hint${isolatedHints.length === 1 ? '' : 's'} from ${outcome.answeredCount} of 30 decisions. Skipped rounds from early bankruptcy never mean dislike.`;
+    evidenceNote = `Decoded ${strongClues.length} strong gift direction${strongClues.length === 1 ? '' : 's'} and ${isolatedHints.length} bonus hint${isolatedHints.length === 1 ? '' : 's'} from ${outcome.answeredCount} of ${totalQ} decisions. Skipped rounds from early bankruptcy never mean dislike.`;
   } else if (isolatedHints.length > 0) {
     evidenceNote = `Thin evidence: ${isolatedHints.length} single-round hint${isolatedHints.length === 1 ? '' : 's'} appeared across ${outcome.answeredCount} decisions. Use the safe beginner bundles, vibe cues, and itemised receipt below before deciding.`;
   } else {
-    evidenceNote = `No clear hobby clues surfaced from these ${outcome.answeredCount} decisions (mostly joke, roast, or cash-saving picks). Use the safe beginner backup bundle and full itemised receipt below.`;
+    evidenceNote = `No clear hobby clues surfaced from these ${outcome.answeredCount} decisions (mostly jokes or bold splurges). Use the safe beginner backup bundle and full itemised receipt below.`;
   }
 
   const profile = buildGiftProfile({
@@ -722,7 +826,7 @@ export function analyzeSubmission(answersOrOutcome) {
   return {
     analysisVersion: ANALYSIS_VERSION,
     quizId: QUIZ_ID,
-    quizVersion: QUIZ_VERSION,
+    quizVersion: version,
     valid: true,
     strongClues,
     isolatedHints,

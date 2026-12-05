@@ -5,7 +5,6 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createHash, randomBytes } from 'node:crypto';
 import { createResultsHandler } from '../netlify/functions/results.mjs';
-import { simulateStrategy } from '../src/lib/broke-club-v1.js';
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -102,6 +101,8 @@ test('HTTP integration: built dist/ routes, poster assets, and end-to-end API fl
       ['/posters/night-shift.jpg', 'image/jpeg'],
       ['/posters/main-character.jpg', 'image/jpeg'],
       ['/posters/gift-atelier-bg.jpg', 'image/jpeg'],
+      ['/quiz-art/verdict-broke.jpg', 'image/jpeg'],
+      ['/quiz-art/music-headphones.jpg', 'image/jpeg'],
     ]) {
       const r = await fetch(`${base}${route}`);
       assert.equal(r.status, 200, `${route} should return 200`);
@@ -111,13 +112,7 @@ test('HTTP integration: built dist/ routes, poster assets, and end-to-end API fl
 
     const hostKey = randomBytes(32).toString('hex');
     const playerKey = createHash('sha256').update(hostKey, 'utf8').digest('hex');
-    const { answers } = simulateStrategy((q) => {
-      let best = 0;
-      for (let j = 1; j < 4; j++) {
-        if (q.options[j].cost > q.options[best].cost) best = j;
-      }
-      return best;
-    });
+    const answers = [1, 0, 0, 0, 0, 1]; // v2 negative bankruptcy (-$1.5M)
 
     const post = (body) =>
       fetch(`${base}/.netlify/functions/results`, {
@@ -133,8 +128,8 @@ test('HTTP integration: built dist/ routes, poster assets, and end-to-end API fl
     assert.equal((await post({ action: 'send', key: playerKey, answers })).status, 200);
     const submitted = await (await post({ action: 'read', key: hostKey })).json();
     assert.equal(submitted.status, 'submitted');
-    assert.equal(submitted.outcome.endDay, 45);
-    assert.equal(submitted.outcome.verdict, 'Calling Mom for money');
+    assert.equal(submitted.outcome.cash, -1_500_000);
+    assert.equal(submitted.outcome.verdict, 'Overdraft Main Character');
 
     assert.equal((await post({ action: 'delete', key: hostKey })).status, 200);
     assert.equal((await post({ action: 'read', key: hostKey })).status, 404);

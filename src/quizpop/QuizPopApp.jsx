@@ -2,10 +2,7 @@ import React, { useState } from 'react';
 import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
 import {
   ArrowRight,
-  Check,
-  Copy,
   Flame,
-  Lock,
   RotateCcw,
   Send,
   Sparkles,
@@ -15,14 +12,9 @@ import {
   STARTING_CASH,
   TOTAL_QUESTIONS,
   formatMoney,
-  formatReceiptText,
-  getAuraDelta,
-  getDayForQuestion,
-  getReaction,
   replayRun,
-} from '../lib/broke-club-v1.js';
+} from '../lib/broke-club-v2.js';
 import {
-  copyTextWithFallback,
   isValidToken,
   postResults,
 } from '../lib/client-utils.js';
@@ -37,18 +29,15 @@ export function QuizPopApp() {
   const hasInviteToken = isValidToken(rawHash);
   const hasMalformedToken = rawHash.length > 0 && !hasInviteToken;
 
-  const [screen, setScreen] = useState('intro'); // 'intro' | 'question' | 'reaction' | 'verdict'
+  const [screen, setScreen] = useState('intro'); // 'intro' | 'question' | 'verdict'
   const [cash, setCash] = useState(STARTING_CASH);
   const [aura, setAura] = useState(0);
   const [index, setIndex] = useState(0);
   const [answers, setAnswers] = useState([]);
-  const [lastStep, setLastStep] = useState(null);
   const [lastDelta, setLastDelta] = useState(null);
 
-  const [shareStatus, setShareStatus] = useState('idle'); // 'idle' | 'sending' | 'shared' | 'declined' | 'duplicate' | 'unavailable' | 'error'
+  const [shareStatus, setShareStatus] = useState('idle'); // 'idle' | 'sending' | 'shared' | 'duplicate' | 'unavailable' | 'error'
   const [shareMessage, setShareMessage] = useState('');
-  const [copiedMode, setCopiedMode] = useState('');
-  const [manualCopyText, setManualCopyText] = useState('');
 
   const resetGame = () => {
     setScreen('intro');
@@ -56,37 +45,29 @@ export function QuizPopApp() {
     setAura(0);
     setIndex(0);
     setAnswers([]);
-    setLastStep(null);
     setLastDelta(null);
     setShareStatus('idle');
     setShareMessage('');
-    setCopiedMode('');
-    setManualCopyText('');
   };
 
+  // Direct transition to next question or verdict — no interstitial reaction screen
   const pickChoice = (choiceIndex) => {
     const q = QUESTIONS[index];
     const opt = q.options[choiceIndex];
-    const auraDelta = getAuraDelta(index, choiceIndex);
     const nextCash = cash - opt.cost;
-    const nextAura = aura + auraDelta;
+    const nextAura = aura + opt.aura;
+    const nextAnswers = [...answers, choiceIndex];
+    const nextIndex = index + 1;
 
     setCash(nextCash);
     setAura(nextAura);
-    setAnswers((prev) => [...prev, choiceIndex]);
-    setLastDelta({ id: `${index}-${Date.now()}`, cost: opt.cost, auraDelta });
-    setLastStep({
-      questionIndex: index,
-      label: opt.label,
-      cost: opt.cost,
-      costFormatted: opt.cost === 0 ? 'FREE' : formatMoney(opt.cost),
-      auraDelta,
-      reaction: getReaction(index, choiceIndex, opt.cost, auraDelta),
-      isOver: nextCash <= 0 || index + 1 >= TOTAL_QUESTIONS,
-      bankrupt: nextCash <= 0,
-    });
-    setIndex((i) => i + 1);
-    setScreen('reaction');
+    setAnswers(nextAnswers);
+    setLastDelta({ id: `${index}-${Date.now()}`, cost: opt.cost, auraDelta: opt.aura });
+    setIndex(nextIndex);
+
+    if (nextCash <= 0 || nextIndex >= TOTAL_QUESTIONS) {
+      setScreen('verdict');
+    }
   };
 
   const handleShare = async () => {
@@ -101,43 +82,27 @@ export function QuizPopApp() {
         answers,
       });
       setShareStatus('shared');
-      setShareMessage('Shared with your challenger! Thanks for playing.');
+      setShareMessage('Result shared with your challenger! Thanks for playing.');
     } catch (err) {
       if (err.status === 409) {
         setShareStatus('duplicate');
         setShareMessage(
-          'Already recorded for this challenge — either an earlier tap went through or this invite link was already submitted. Nothing was overwritten.',
+          'Already recorded for this link — either an earlier tap went through or this invite was already submitted. Nothing was overwritten.',
         );
       } else if (err.status === 404) {
         setShareStatus('unavailable');
-        setShareMessage('This challenge link is unavailable or was deleted by the challenger.');
+        setShareMessage('This challenge link is unavailable or was deleted by the creator.');
       } else if (err.status === 400) {
         setShareStatus('unavailable');
-        setShareMessage(err.message || 'Could not submit this challenge.');
+        setShareMessage(err.message || 'Could not submit this run.');
       } else {
         setShareStatus('error');
         setShareMessage(
-          'Could not confirm delivery (network or server error). Tap Retry sharing — if your earlier tap already arrived, it will not overwrite your choices.',
+          'Could not confirm delivery (network or server error). Tap Retry sharing — if your earlier tap already arrived, it will not overwrite your answers.',
         );
       }
     }
   };
-
-  const handleCopy = async (mode, text) => {
-    const res = await copyTextWithFallback(text);
-    if (res.copied) {
-      setCopiedMode(mode);
-      setManualCopyText('');
-      setTimeout(() => setCopiedMode(''), 2400);
-    } else {
-      setManualCopyText(text);
-    }
-  };
-
-  const currentDay =
-    screen === 'verdict'
-      ? getDayForQuestion(Math.max(0, answers.length - 1))
-      : getDayForQuestion(Math.min(index, TOTAL_QUESTIONS - 1));
 
   const outcome = screen === 'verdict' ? replayRun(answers) : null;
 
@@ -154,19 +119,18 @@ export function QuizPopApp() {
               <span className="qp-brand-tag">QUIZZES</span>
             </span>
             <div className="qp-nav-pills" aria-hidden="true">
-              <span className="qp-nav-pill">🔥 Trending</span>
-              <span className="qp-nav-pill">💸 Money Chaos</span>
-              <span className="qp-nav-pill">🏆 Sibling Wars</span>
+              <span className="qp-nav-pill">Trending</span>
+              <span className="qp-nav-pill">Money Chaos</span>
+              <span className="qp-nav-pill">Personality</span>
             </div>
           </div>
         </header>
 
         <main className="qp-main" aria-live="polite">
-          {(screen === 'question' || screen === 'reaction') && (
+          {screen === 'question' && (
             <AnimatedCashCounter
               cash={cash}
               aura={aura}
-              day={currentDay}
               round={index}
               totalRounds={TOTAL_QUESTIONS}
               lastDelta={lastDelta}
@@ -185,26 +149,24 @@ export function QuizPopApp() {
               >
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 4 }}>
                   <span className="qp-kicker cherry">
-                    <Flame size={12} /> VIRAL CHALLENGE
+                    <Flame size={12} /> VIRAL QUIZ
                   </span>
-                  <span className="qp-kicker">30 QUESTIONS · 5 MIN</span>
+                  <span className="qp-kicker">15 VISUAL QUESTIONS · 2 MIN</span>
                 </div>
 
-                <motion.div
-                  style={{ fontSize: 66, textAlign: 'center', margin: '14px 0 4px' }}
-                  animate={{ rotate: [-5, 5, -5], y: [0, -6, 0] }}
-                  transition={{ repeat: Infinity, duration: 3.2, ease: 'easeInOut' }}
-                  aria-hidden="true"
-                >
-                  💸
-                </motion.div>
+                <div className="qp-intro-hero-img">
+                  <img
+                    src="/quiz-art/verdict-supervised.jpg"
+                    alt="Dream lifestyle atmosphere"
+                  />
+                </div>
 
                 <h1 className="qp-headline" style={{ textAlign: 'center' }}>
-                  ₹100 crore. How fast can you go broke?
+                  You Just Got $10 Million — How Fast Can You Go Broke?
                 </h1>
 
                 <p className="qp-lead" style={{ textAlign: 'center' }}>
-                  30 chaotic decisions. Zero adult supervision. Keep more cash than your sibling — aura breaks ties. Loser owes snacks.
+                  15 quick visual choices. Zero adult supervision. Spend boldly, guard your balance, or accidentally hit negative dollars — and see what your spending vibe says about your personality.
                 </p>
 
                 <motion.button
@@ -214,12 +176,12 @@ export function QuizPopApp() {
                   whileTap={{ scale: 0.97, y: 2 }}
                   onClick={() => setScreen('question')}
                 >
-                  Claim ₹100 crore & Start Quiz <ArrowRight size={18} />
+                  Claim $10,000,000 & Start Quiz <ArrowRight size={18} />
                 </motion.button>
 
                 {hasInviteToken && (
                   <p style={{ fontSize: 13, color: 'var(--qp-muted)', textAlign: 'center', marginTop: 14, marginBottom: 0 }}>
-                    Your answers stay on this device while you play. At the end, you choose whether to share your choices with whoever sent this challenge.
+                    Your answers stay on this device while you play. At the end, you decide whether to share your choices with whoever sent this link.
                   </p>
                 )}
 
@@ -231,7 +193,7 @@ export function QuizPopApp() {
 
                 {!hasInviteToken && !hasMalformedToken && (
                   <p style={{ fontSize: 13, color: 'var(--qp-muted)', textAlign: 'center', marginTop: 14, marginBottom: 0 }}>
-                    Playing locally — your score and choices stay on this device.
+                    Playing locally — your quiz stays on this device.
                   </p>
                 )}
               </motion.article>
@@ -241,18 +203,18 @@ export function QuizPopApp() {
               <motion.article
                 key={`q-${index}`}
                 className="qp-card"
-                initial={{ opacity: 0, x: 40, rotate: 0.8 }}
+                initial={{ opacity: 0, x: 36, rotate: 0.6 }}
                 animate={{ opacity: 1, x: 0, rotate: 0 }}
-                exit={{ opacity: 0, x: -40, rotate: -0.8 }}
-                transition={{ type: 'spring', stiffness: 320, damping: 28 }}
+                exit={{ opacity: 0, x: -36, rotate: -0.6 }}
+                transition={{ type: 'spring', stiffness: 330, damping: 28 }}
               >
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                   <span className="qp-kicker">
-                    DAY {QUESTIONS[index].day} OF 100
+                    CHOICE {index + 1} / {TOTAL_QUESTIONS}
                   </span>
                   {QUESTIONS[index].isFreeRound && (
                     <span className="qp-kicker" style={{ background: 'var(--qp-mint)' }}>
-                      <Sparkles size={12} /> FREE ROUND
+                      <Sparkles size={12} /> FREE CHOICE
                     </span>
                   )}
                 </div>
@@ -265,87 +227,37 @@ export function QuizPopApp() {
                       key={opt.id}
                       type="button"
                       className={`qp-choice-card tone-${idx}`}
-                      initial={{ opacity: 0, y: 18, scale: 0.94 }}
+                      initial={{ opacity: 0, y: 16, scale: 0.95 }}
                       animate={{ opacity: 1, y: 0, scale: 1 }}
                       transition={{
                         type: 'spring',
                         stiffness: 340,
                         damping: 22,
-                        delay: idx * 0.045,
+                        delay: idx * 0.04,
                       }}
                       whileHover={{
-                        scale: 1.035,
+                        scale: 1.03,
                         y: -4,
-                        rotate: idx % 2 === 0 ? -1.2 : 1.2,
                       }}
-                      whileTap={{ scale: 0.95, y: 2 }}
+                      whileTap={{ scale: 0.96, y: 2 }}
                       onClick={() => pickChoice(opt.index)}
                     >
-                      <span className="qp-choice-emoji" aria-hidden="true">
-                        {opt.emoji}
-                      </span>
-                      <span className="qp-choice-text">{opt.text}</span>
-                      <span
-                        className={`qp-price-sticker ${
-                          opt.cost === 0 ? 'free' : opt.cost >= 5000 ? 'splurge' : ''
-                        }`}
-                      >
-                        {opt.cost === 0 ? 'FREE!' : formatMoney(opt.cost)}
-                      </span>
+                      <div className="qp-choice-media">
+                        <img src={opt.image} alt={opt.text} loading="eager" />
+                        <span
+                          className={`qp-price-sticker overlay ${
+                            opt.cost === 0 ? 'free' : opt.cost >= 1_000_000 ? 'splurge' : ''
+                          }`}
+                        >
+                          {opt.cost === 0 ? 'FREE' : formatMoney(opt.cost)}
+                        </span>
+                      </div>
+                      <div className="qp-choice-body">
+                        <span className="qp-choice-text">{opt.text}</span>
+                      </div>
                     </motion.button>
                   ))}
                 </div>
-              </motion.article>
-            )}
-
-            {screen === 'reaction' && lastStep && (
-              <motion.article
-                key={`react-${lastStep.questionIndex}`}
-                className="qp-card"
-                initial={{ opacity: 0, scale: 0.9, y: 20 }}
-                animate={{ opacity: 1, scale: 1, y: 0 }}
-                exit={{ opacity: 0, scale: 0.94, y: -16 }}
-                transition={{ type: 'spring', stiffness: 340, damping: 24 }}
-                style={{ textAlign: 'center' }}
-              >
-                <motion.div
-                  className={`qp-stamp ${lastStep.auraDelta < 0 ? 'negative' : ''}`}
-                  initial={{ scale: 1.9, rotate: -14, opacity: 0 }}
-                  animate={{ scale: 1, rotate: lastStep.auraDelta < 0 ? 3 : -3, opacity: 1 }}
-                  transition={{ type: 'spring', stiffness: 420, damping: 20 }}
-                >
-                  {lastStep.auraDelta > 0 ? '+' : ''}
-                  {lastStep.auraDelta} AURA
-                </motion.div>
-
-                <h2 className="qp-question-title" style={{ marginTop: 10 }}>
-                  {lastStep.reaction}
-                </h2>
-
-                <p className="qp-lead" style={{ fontWeight: 700, color: 'var(--qp-ink)' }}>
-                  {lastStep.label} · {lastStep.costFormatted}
-                </p>
-
-                {lastStep.bankrupt && (
-                  <motion.div
-                    className="qp-banner warn"
-                    initial={{ scale: 0.92 }}
-                    animate={{ scale: 1 }}
-                  >
-                    🚨 Balance hit zero (or below)! Time for your final audit.
-                  </motion.div>
-                )}
-
-                <motion.button
-                  type="button"
-                  className="qp-btn"
-                  autoFocus
-                  whileHover={{ scale: 1.025, y: -2 }}
-                  whileTap={{ scale: 0.97, y: 2 }}
-                  onClick={() => setScreen(lastStep.isOver ? 'verdict' : 'question')}
-                >
-                  {lastStep.isOver ? 'Read my verdict' : 'Next day'} <ArrowRight size={18} />
-                </motion.button>
               </motion.article>
             )}
 
@@ -353,91 +265,50 @@ export function QuizPopApp() {
               <motion.article
                 key="verdict"
                 className="qp-card striped-top"
-                initial={{ opacity: 0, scale: 0.93, y: 24 }}
+                initial={{ opacity: 0, scale: 0.94, y: 22 }}
                 animate={{ opacity: 1, scale: 1, y: 0 }}
                 transition={{ type: 'spring', stiffness: 260, damping: 22 }}
               >
-                <span className="qp-kicker cherry">FINAL AUDIT · YOUR RESULT</span>
-                <h1 className="qp-headline" style={{ marginBottom: 8 }}>
+                <span className="qp-kicker cherry">YOUR PERSONALITY RESULT</span>
+
+                <h1 className="qp-headline" style={{ marginBottom: 14 }}>
                   {outcome.verdict}
                 </h1>
-                <p className="qp-lead" style={{ color: 'var(--qp-ink)', fontWeight: 600 }}>
-                  {outcome.roast}
-                </p>
 
-                <div className="qp-stats-grid">
-                  <motion.div className="qp-stat-card" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.08 }}>
-                    <span className="qp-stat-label">Ending day</span>
-                    <div className="qp-stat-value">Day {outcome.endDay} / 100</div>
-                  </motion.div>
-                  <motion.div className="qp-stat-card" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.14 }}>
-                    <span className="qp-stat-label">Remaining cash</span>
-                    <div className="qp-stat-value">{outcome.cashFormatted}</div>
-                  </motion.div>
-                  <motion.div className="qp-stat-card" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.2 }}>
-                    <span className="qp-stat-label">Final aura</span>
-                    <div className="qp-stat-value">{outcome.aura} aura</div>
-                  </motion.div>
-                  <motion.div className="qp-stat-card" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.26 }}>
-                    <span className="qp-stat-label">Decisions made</span>
-                    <div className="qp-stat-value">
-                      {outcome.answeredCount} / {TOTAL_QUESTIONS}
-                    </div>
-                  </motion.div>
-                  <motion.div className="qp-stat-card full" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.32 }}>
-                    <span className="qp-stat-label">Biggest bill</span>
-                    <div className="qp-stat-value">
-                      {outcome.topBill.label} ({outcome.topBill.costFormatted})
-                    </div>
-                  </motion.div>
-                </div>
-
-                <motion.button
-                  type="button"
-                  className="qp-btn"
-                  whileHover={{ scale: 1.02 }}
-                  whileTap={{ scale: 0.97 }}
-                  onClick={() => handleCopy('score', outcome.summary)}
+                {/* Editorial situation image */}
+                <motion.div
+                  className="qp-verdict-img-wrap"
+                  initial={{ opacity: 0, scale: 0.96 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  transition={{ delay: 0.1, duration: 0.4 }}
                 >
-                  {copiedMode === 'score' ? <Check size={17} /> : <Copy size={17} />}
-                  {copiedMode === 'score' ? 'Score copied!' : 'Copy score'}
-                </motion.button>
-
-                {manualCopyText && (
-                  <div style={{ margin: '8px 0' }}>
-                    <small style={{ fontWeight: 700 }}>Clipboard blocked — select and copy below:</small>
-                    <textarea
-                      className="qp-fallback-ta"
-                      readOnly
-                      rows={4}
-                      value={manualCopyText}
-                      onFocus={(e) => e.target.select()}
-                    />
+                  <img
+                    src={outcome.verdictImage}
+                    alt={outcome.verdict}
+                    className="qp-verdict-img"
+                  />
+                  <div className="qp-verdict-pills">
+                    <span className={`qp-chip ${outcome.cash <= 0 ? 'danger' : ''}`}>
+                      {outcome.cashFormatted} left
+                    </span>
+                    <span className="qp-chip aura">{outcome.aura} aura</span>
                   </div>
-                )}
+                </motion.div>
 
-                <details className="qp-details">
-                  <summary>View & copy my {outcome.answeredCount} decisions</summary>
-                  <pre className="qp-receipt-pre">{formatReceiptText(outcome)}</pre>
-                  <button
-                    type="button"
-                    className="qp-btn white"
-                    onClick={() =>
-                      handleCopy('all', `${outcome.summary}\n\n${formatReceiptText(outcome)}`)
-                    }
-                  >
-                    {copiedMode === 'all' ? <Check size={17} /> : <Copy size={17} />}
-                    {copiedMode === 'all' ? 'Score + choices copied!' : 'Copy score + all choices'}
-                  </button>
-                </details>
+                {/* Detailed 1-paragraph personality read */}
+                <motion.p
+                  className="qp-verdict-paragraph"
+                  initial={{ opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ delay: 0.18 }}
+                >
+                  {outcome.personalityParagraph}
+                </motion.p>
 
                 {hasInviteToken && (
                   <div className="qp-share-box">
-                    <h3 style={{ margin: '0 0 6px', fontFamily: "'Fraunces', serif", fontSize: 21 }}>
-                      Send results to your challenger? (Optional)
-                    </h3>
                     <p style={{ margin: '0 0 12px', fontSize: 13.5, color: 'var(--qp-muted)', lineHeight: 1.5 }}>
-                      Sharing sends your quiz choices (no name or account) so whoever sent this challenge can see your score, choices, and summary until they delete the link. Skipping keeps everything private on your device.
+                      Want to share how you did? Tapping below sends your quiz choices (no name or account) to whoever sent you this link until they delete it.
                     </p>
 
                     {shareStatus === 'shared' && (
@@ -446,22 +317,11 @@ export function QuizPopApp() {
                         initial={{ scale: 0.94, opacity: 0 }}
                         animate={{ scale: 1, opacity: 1 }}
                       >
-                        ✓ {shareMessage}
+                        {shareMessage}
                       </motion.div>
                     )}
 
-                    {shareStatus === 'declined' && (
-                      <motion.div
-                        className="qp-banner info"
-                        initial={{ scale: 0.94, opacity: 0 }}
-                        animate={{ scale: 1, opacity: 1 }}
-                      >
-                        <Lock size={14} style={{ verticalAlign: 'middle', marginRight: 6 }} />
-                        Kept private on this device — nothing was sent.
-                      </motion.div>
-                    )}
-
-                    {shareStatus !== 'shared' && shareStatus !== 'declined' && (
+                    {shareStatus !== 'shared' && (
                       <>
                         {shareStatus === 'duplicate' && (
                           <div className="qp-banner warn">{shareMessage}</div>
@@ -471,35 +331,21 @@ export function QuizPopApp() {
                         )}
 
                         {shareStatus !== 'duplicate' && shareStatus !== 'unavailable' && (
-                          <>
-                            <motion.button
-                              type="button"
-                              className="qp-btn mint"
-                              disabled={shareStatus === 'sending'}
-                              whileHover={{ scale: 1.02 }}
-                              whileTap={{ scale: 0.97 }}
-                              onClick={handleShare}
-                            >
-                              <Send size={16} />
-                              {shareStatus === 'sending'
-                                ? 'Sending choices…'
-                                : shareStatus === 'error'
-                                  ? 'Retry sharing'
-                                  : 'Share all choices with challenger'}
-                            </motion.button>
-                            <motion.button
-                              type="button"
-                              className="qp-btn white"
-                              disabled={shareStatus === 'sending'}
-                              whileTap={{ scale: 0.97 }}
-                              onClick={() => {
-                                setShareStatus('declined');
-                                setShareMessage('');
-                              }}
-                            >
-                              Play without sharing
-                            </motion.button>
-                          </>
+                          <motion.button
+                            type="button"
+                            className="qp-btn mint"
+                            disabled={shareStatus === 'sending'}
+                            whileHover={{ scale: 1.02 }}
+                            whileTap={{ scale: 0.97 }}
+                            onClick={handleShare}
+                          >
+                            <Send size={16} />
+                            {shareStatus === 'sending'
+                              ? 'Sending choices…'
+                              : shareStatus === 'error'
+                                ? 'Retry sharing'
+                                : 'Share all choices with challenger'}
+                          </motion.button>
                         )}
                       </>
                     )}
@@ -513,7 +359,7 @@ export function QuizPopApp() {
                   whileTap={{ scale: 0.97 }}
                   onClick={resetGame}
                 >
-                  <RotateCcw size={16} /> Rematch ↻
+                  <RotateCcw size={16} /> Take Quiz Again
                 </motion.button>
               </motion.article>
             )}

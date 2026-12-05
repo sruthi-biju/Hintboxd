@@ -1,11 +1,13 @@
 import { getStore } from '@netlify/blobs';
 import { createHash } from 'node:crypto';
-import { QUIZ_ID, QUIZ_VERSION, replayRun } from '../../src/lib/broke-club-v1.js';
 import {
+  ACTIVE_QUIZ_ID,
+  ACTIVE_QUIZ_VERSION,
   buildSubmittedRecord,
   createChallengeRecord,
   decodeStoredRecord,
   isValidToken,
+  replayByVersion,
 } from '../../src/lib/record-codec.js';
 
 const ALLOWED_ACTIONS = new Set(['create', 'read', 'send', 'delete']);
@@ -22,6 +24,23 @@ function reply(payload, status = 200) {
 
 function sha256Hex(value) {
   return createHash('sha256').update(value, 'utf8').digest('hex');
+}
+
+function validateAnswerShape(answers) {
+  if (!Array.isArray(answers) || answers.length === 0 || answers.length > 30) {
+    return { valid: false, error: 'invalid_answers', message: 'Answers must be a non-empty array.' };
+  }
+  for (let i = 0; i < answers.length; i++) {
+    const n = answers[i];
+    if (!Number.isInteger(n) || n < 0 || n > 3) {
+      return {
+        valid: false,
+        error: 'invalid_choice',
+        message: `Answer at index ${i} must be an integer between 0 and 3.`,
+      };
+    }
+  }
+  return { valid: true };
 }
 
 export function createResultsHandler({
@@ -59,14 +78,19 @@ export function createResultsHandler({
       return reply({ error: 'invalid_key', message: 'Malformed challenge key.' }, 400);
     }
 
-    // Validate answers and replay gameplay BEFORE querying storage.
+    // Validate answer shape BEFORE querying storage; also reject runs invalid for ALL known quiz versions.
     if (action === 'send') {
-      const replayed = replayRun(answers);
-      if (!replayed.valid) {
+      const shape = validateAnswerShape(answers);
+      if (!shape.valid) {
+        return reply({ error: shape.error, message: shape.message }, 400);
+      }
+      const v2Check = replayByVersion(ACTIVE_QUIZ_ID, 2, answers);
+      const v1Check = replayByVersion(ACTIVE_QUIZ_ID, 1, answers);
+      if (!v2Check.valid && !v1Check.valid) {
         return reply(
           {
-            error: replayed.code.toLowerCase(),
-            message: replayed.message,
+            error: v2Check.code.toLowerCase(),
+            message: v2Check.message,
           },
           400,
         );
@@ -85,8 +109,8 @@ export function createResultsHandler({
     try {
       if (action === 'create') {
         const record = createChallengeRecord({
-          quizId: QUIZ_ID,
-          quizVersion: QUIZ_VERSION,
+          quizId: ACTIVE_QUIZ_ID,
+          quizVersion: ACTIVE_QUIZ_VERSION,
           now: nowFn(),
         });
         const write = await db.setJSON(id, record, { onlyIfNew: true });
@@ -132,7 +156,7 @@ export function createResultsHandler({
         return reply({ ok: true, deleted: true });
       }
 
-      // action === 'send'
+      // action === 'send': validate answers strictly against this record's exact quizVersion
       const decoded = decodeStoredRecord(rawData);
       if (!decoded.valid) {
         return reply({ error: 'corrupt_record', message: 'Stored challenge is unreadable.' }, 500);
@@ -141,6 +165,14 @@ export function createResultsHandler({
         return reply(
           { error: 'already_submitted', message: 'A response has already been submitted for this challenge.' },
           409,
+        );
+      }
+
+      const replayed = replayByVersion(decoded.quizId, decoded.quizVersion, answers);
+      if (!replayed.valid) {
+        return reply(
+          { error: replayed.code.toLowerCase(), message: replayed.message },
+          400,
         );
       }
 

@@ -1,11 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { formatMoney } from '../lib/broke-club-v1.js';
+import { formatMoney } from '../lib/broke-club-v2.js';
 
 export function AnimatedCashCounter({
   cash,
   aura,
-  day,
   round,
   totalRounds,
   lastDelta,
@@ -41,12 +40,12 @@ export function AnimatedCashCounter({
     >
       <div className="qp-hud-row">
         <span style={{ fontFamily: "'Space Mono', monospace", fontSize: 12, fontWeight: 700 }}>
-          DAY {day} / 100 · Q{Math.min(round + 1, totalRounds)}/{totalRounds}
+          QUESTION {Math.min(round + 1, totalRounds)} OF {totalRounds}
         </span>
 
         <div className="qp-hud-chips">
           <motion.div
-            className={`qp-chip ${cash <= 20000 ? 'danger' : ''}`}
+            className={`qp-chip ${cash <= 2_000_000 ? 'danger' : ''}`}
             animate={cash <= 0 ? { scale: [1, 1.08, 1] } : {}}
             transition={{ duration: 0.35 }}
           >
@@ -59,7 +58,7 @@ export function AnimatedCashCounter({
                   initial={{ opacity: 0, y: 6, scale: 0.85 }}
                   animate={{ opacity: 1, y: -6, scale: 1 }}
                   exit={{ opacity: 0, y: -18 }}
-                  transition={{ duration: 0.45 }}
+                  transition={{ duration: 0.55 }}
                 >
                   −{formatMoney(lastDelta.cost)}
                 </motion.span>
@@ -77,10 +76,10 @@ export function AnimatedCashCounter({
                   initial={{ opacity: 0, y: 6, scale: 0.85 }}
                   animate={{ opacity: 1, y: -6, scale: 1 }}
                   exit={{ opacity: 0, y: -18 }}
-                  transition={{ duration: 0.45 }}
+                  transition={{ duration: 0.55 }}
                 >
                   {lastDelta.auraDelta > 0 ? '+' : ''}
-                  {lastDelta.auraDelta}
+                  {lastDelta.auraDelta} aura
                 </motion.span>
               )}
             </AnimatePresence>

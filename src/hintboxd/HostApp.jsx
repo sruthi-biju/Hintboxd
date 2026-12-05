@@ -13,7 +13,16 @@ import {
   Sparkles,
   Trash2,
 } from 'lucide-react';
-import { STARTING_CASH, TOTAL_QUESTIONS, formatMoney } from '../lib/broke-club-v1.js';
+import {
+  STARTING_CASH as V1_STARTING_CASH,
+  TOTAL_QUESTIONS as V1_TOTAL_QUESTIONS,
+  formatMoney as formatMoneyV1,
+} from '../lib/broke-club-v1.js';
+import {
+  STARTING_CASH as V2_STARTING_CASH,
+  TOTAL_QUESTIONS as V2_TOTAL_QUESTIONS,
+  formatMoney as formatMoneyV2,
+} from '../lib/broke-club-v2.js';
 import { CHALLENGES, DEFAULT_CHALLENGE_INDEX } from '../lib/challenges-catalog.js';
 import { analyzeSubmission } from '../lib/host-analysis.js';
 import { decodeStoredRecord } from '../lib/record-codec.js';
@@ -424,10 +433,14 @@ export function HostApp() {
       );
     }
 
+    const isV2 = outcome.quizVersion === 2;
+    const startCash = isV2 ? V2_STARTING_CASH : V1_STARTING_CASH;
+    const totalQ = isV2 ? V2_TOTAL_QUESTIONS : V1_TOTAL_QUESTIONS;
+    const fmtStepCash = isV2 ? formatMoneyV2 : formatMoneyV1;
     const analysis = analyzeSubmission(outcome);
-    const cashPct = Math.max(0, Math.min(100, Math.round((outcome.cash / STARTING_CASH) * 100)));
-    const auraPct = Math.max(8, Math.min(100, Math.round(((outcome.aura + 300) / 900) * 100)));
-    const progressPct = Math.round((outcome.answeredCount / TOTAL_QUESTIONS) * 100);
+    const cashPct = Math.max(0, Math.min(100, Math.round((outcome.cash / startCash) * 100)));
+    const auraPct = Math.max(8, Math.min(100, Math.round(((outcome.aura + 200) / 600) * 100)));
+    const progressPct = Math.round((outcome.answeredCount / totalQ) * 100);
 
     return (
       <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.35 }}>
@@ -637,7 +650,7 @@ export function HostApp() {
             <div className="hb-hud-tile">
               <div className="hb-hud-label">Decisions made</div>
               <div className="hb-hud-val">
-                {outcome.answeredCount} / {TOTAL_QUESTIONS}
+                {outcome.answeredCount} / {totalQ}
               </div>
               <div className="hb-meter-track">
                 <motion.div
@@ -699,7 +712,7 @@ export function HostApp() {
                       </div>
                       <div style={{ color: 'var(--hb-muted)' }}>
                         {step.auraDelta > 0 ? '+' : ''}
-                        {step.auraDelta} aura · {formatMoney(step.cashAfter)}
+                        {step.auraDelta} aura · {fmtStepCash(step.cashAfter)}
                       </div>
                     </div>
                   </div>

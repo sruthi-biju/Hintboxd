@@ -33,7 +33,7 @@ export function HintboxdFooter({ onNavigateTab, onPreviewChallenge }) {
             </p>
             <div className="hb-footer-status">
               <span className="hb-status-dot" />
-              <span>Broke Club Disguise · v1 Live</span>
+              <span>Broke Club Disguise · v2 Live</span>
             </div>
           </div>
 
