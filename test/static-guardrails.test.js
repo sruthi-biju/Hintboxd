@@ -3,15 +3,15 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 
-test('neutral homepage has no gift copy and preserves legacy /#H redirects', () => {
+test('Hintboxd homepage communicates secret gift discovery and preserves legacy /#H redirects', () => {
   const homeHtml = fs.readFileSync('index.html', 'utf8');
-  const homeApp = fs.readFileSync('src/hintboxd/HintboxdHomeApp.jsx', 'utf8');
-  const catalog = fs.readFileSync('src/lib/challenges-catalog.js', 'utf8');
+  const hero = fs.readFileSync('src/hintboxd/GiftHero.jsx', 'utf8');
+  const hostApp = fs.readFileSync('src/hintboxd/HostApp.jsx', 'utf8');
 
-  assert.doesNotMatch(homeHtml, /gift|birthday|wishlist/i, 'index.html must not expose gift-finder concept');
-  assert.doesNotMatch(homeApp, /gift|birthday|wishlist/i, 'Neutral home app must not expose gift-finder copy');
-  assert.doesNotMatch(homeApp, /href=["']\/host/i, 'Neutral home app should not link to /host/');
-  assert.doesNotMatch(catalog, /gift|birthday|wishlist/i, 'Shared catalog must stay gift-free');
+  assert.match(homeHtml, /Gift Discovery/i, 'index.html title should clearly reflect Hintboxd gift discovery');
+  assert.match(hero, /gift discovery platform disguised as/i, 'Hero hook should clearly explain Hintboxd');
+  assert.match(hostApp, /Copy player link/);
+  assert.match(hostApp, /Copy private host link/);
   assert.match(
     homeHtml,
     /location\.replace\(['"]\/host\/#['"]\s*\+\s*hash\)/,
@@ -55,16 +55,17 @@ test('built dist/play.html and all of its JS/CSS chunks are completely isolated 
     assert.equal(fs.existsSync(diskPath), true, `Missing built asset ${diskPath}`);
     const content = fs.readFileSync(diskPath, 'utf8');
     assert.doesNotMatch(content, /hintboxd/i, `Built player asset ${ref} must not contain Hintboxd branding`);
-    assert.doesNotMatch(content, /gift clues|before buying|competing explanation/i, `Built player asset ${ref} must not contain host report code`);
+    assert.doesNotMatch(
+      content,
+      /gift clues|before buying|competing explanation/i,
+      `Built player asset ${ref} must not contain host report code`,
+    );
     assert.doesNotMatch(content, /wishlist|birthday/i, `Built player asset ${ref} must not contain surprise-spoiling words`);
   }
 });
 
-test('host entry has noindex, distinct copy controls, and duplicate public/questions.js stays removed', () => {
+test('host entry has noindex and duplicate public/questions.js stays removed', () => {
   const hostHtml = fs.readFileSync('host/index.html', 'utf8');
-  const hostApp = fs.readFileSync('src/hintboxd/HostApp.jsx', 'utf8');
   assert.match(hostHtml, /noindex,\s*nofollow/i);
-  assert.match(hostApp, /Copy player link/);
-  assert.match(hostApp, /Copy private host link/);
   assert.equal(fs.existsSync('public/questions.js'), false, 'Duplicate public/questions.js should remain removed');
 });

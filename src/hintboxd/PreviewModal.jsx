@@ -1,6 +1,6 @@
 import React from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { X, Sparkles } from 'lucide-react';
+import { Gift, Sparkles, X } from 'lucide-react';
 
 export function PreviewModal({ challenge, onClose, actionLabel, onAction }) {
   return (
@@ -14,7 +14,7 @@ export function PreviewModal({ challenge, onClose, actionLabel, onAction }) {
           onClick={onClose}
           role="dialog"
           aria-modal="true"
-          aria-label={`${challenge.title} preview`}
+          aria-label={`${challenge.title} disguise preview`}
         >
           <motion.div
             className="hb-modal"
@@ -26,7 +26,7 @@ export function PreviewModal({ challenge, onClose, actionLabel, onAction }) {
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
               <span className="hb-eyebrow">
-                <Sparkles size={13} /> {challenge.badge}
+                <Sparkles size={13} /> DISGUISE PREVIEW · {challenge.badge}
               </span>
               <button
                 type="button"
@@ -44,24 +44,41 @@ export function PreviewModal({ challenge, onClose, actionLabel, onAction }) {
                 src={challenge.poster}
                 alt={challenge.title}
                 style={{
-                  width: 120,
+                  width: 118,
                   aspectRatio: '2 / 3',
                   objectFit: 'cover',
                   borderRadius: 10,
-                  border: '1px solid rgba(244,236,224,0.25)',
+                  border: '1px solid rgba(244,201,119,0.35)',
                 }}
               />
               <div style={{ flex: 1, minWidth: 200 }}>
                 <h2 style={{ fontFamily: "'Playfair Display', serif", margin: '0 0 6px', fontSize: 28 }}>
                   {challenge.title}
                 </h2>
-                <p style={{ margin: '0 0 8px', fontWeight: 700 }}>{challenge.tagline}</p>
+                <p style={{ margin: '0 0 8px', fontWeight: 700, color: 'var(--hb-cream)' }}>
+                  {challenge.disguise}
+                </p>
                 <p style={{ margin: 0, color: 'var(--hb-muted)', fontSize: 13 }}>{challenge.meta}</p>
               </div>
             </div>
 
+            {challenge.uncovers && (
+              <div style={{ marginTop: 18 }}>
+                <div className="hb-eyebrow">
+                  <Gift size={12} /> GIFT CLUES IT UNCOVERS FOR YOU
+                </div>
+                <div style={{ marginTop: 6 }}>
+                  {challenge.uncovers.map((tag) => (
+                    <span key={tag} className="hb-pill free">
+                      {tag}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
+
             <div style={{ marginTop: 18 }}>
-              <div className="hb-eyebrow">SAMPLE ROUNDS INSIDE</div>
+              <div className="hb-eyebrow">SAMPLE DECOY ROUNDS THEY SEE</div>
               {challenge.samplePrompts.map((prompt, i) => (
                 <div
                   key={prompt}
@@ -69,7 +86,7 @@ export function PreviewModal({ challenge, onClose, actionLabel, onAction }) {
                     padding: '10px 12px',
                     marginTop: 8,
                     borderRadius: 10,
-                    background: 'rgba(11,15,24,0.75)',
+                    background: 'rgba(18,13,27,0.78)',
                     border: '1px solid var(--hb-border)',
                     fontSize: 14,
                   }}
@@ -100,13 +117,13 @@ export function PreviewModal({ challenge, onClose, actionLabel, onAction }) {
                     flex: 1,
                     padding: '11px 14px',
                     borderRadius: 10,
-                    background: 'rgba(244,236,224,0.06)',
+                    background: 'rgba(253,246,234,0.06)',
                     color: 'var(--hb-muted)',
                     fontSize: 13,
                     textAlign: 'center',
                   }}
                 >
-                  In production — Broke Club is ready to play right now!
+                  Coming soon — use Broke Club today to uncover gift clues!
                 </div>
               )}
             </div>

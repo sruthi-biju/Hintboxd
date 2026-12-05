@@ -1,0 +1,200 @@
+import React, { useEffect, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
+import { ArrowRight, Gift } from 'lucide-react';
+
+const DECODER_EXAMPLES = [
+  {
+    emoji: '🎧',
+    label: '2% battery',
+    round: 'Round 05 · FREE',
+    decoyChoice: '“Phone dies at 2% — Music cut off”',
+    clueCategory: 'Music',
+    giftIdea: 'Vinyl-style custom playlist print, concert tickets together, or sleek audio carry case.',
+    checkNote: 'Check their favourite artist and whether they already own good headphones.',
+    poster: '/posters/aura-check.jpg',
+  },
+  {
+    emoji: '📷',
+    label: 'Sponsor drop',
+    round: 'Round 10 · FREE',
+    decoyChoice: '“Free sponsor drop — 📸 Instant camera”',
+    clueCategory: 'Photography & memories',
+    giftIdea: 'Printed mini album of shared memories, instant film packs, or a vintage camera strap.',
+    checkNote: 'Check if they already own a camera and just need film before buying hardware.',
+    poster: '/posters/main-character.jpg',
+  },
+  {
+    emoji: '📓',
+    label: 'Lost luggage',
+    round: 'Round 15 · FREE',
+    decoyChoice: '“Replace first — 📓 Journal and pens”',
+    clueCategory: 'Creative time',
+    giftIdea: 'Dotted journal with quality brush pens, curated stationery, or a pottery workshop.',
+    checkNote: 'Check which medium they actually use so you don’t duplicate supplies.',
+    poster: '/posters/broke-club.jpg',
+  },
+  {
+    emoji: '🌲',
+    label: 'Jet colour',
+    round: 'Round 17 · FREE',
+    decoyChoice: '“Private jet colour — 🌲 Forest green”',
+    clueCategory: 'Colour palette cue',
+    giftIdea: 'Guides the exact shade for bags, desk mats, throws, or wrapping paper.',
+    checkNote: 'Free round with zero cash penalty — pure aesthetic preference.',
+    poster: '/posters/survival-mode.jpg',
+  },
+  {
+    emoji: '📚',
+    label: '20 min boarding',
+    round: 'Round 13 · FREE',
+    decoyChoice: '“Vanish before boarding — 📚 Bookshop”',
+    clueCategory: 'Cosy evenings',
+    giftIdea: 'Special-edition book from an author they love paired with a soft throw or reading light.',
+    checkNote: 'Peek at their shelf or Goodreads to avoid buying a duplicate title.',
+    poster: '/posters/night-shift.jpg',
+  },
+  {
+    emoji: '🫶',
+    label: 'Favourite flex',
+    round: 'Round 24 · FREE',
+    decoyChoice: '“Favourite flex — 🫶 Someone remembered”',
+    clueCategory: 'Gift sensibility',
+    giftIdea: 'Sentimental, personal-memory gifts will land 10× harder than an expensive generic item.',
+    checkNote: 'Pair any main gift with a small callback to an inside joke or memory.',
+    poster: '/posters/main-character.jpg',
+  },
+  {
+    emoji: '🖥️',
+    label: 'Final upgrade',
+    round: 'Round 29 · FREE',
+    decoyChoice: '“Last free upgrade — 🖥️ Better desk setup”',
+    clueCategory: 'Tech & desk setup',
+    giftIdea: 'Ambient monitor light bar, wrist rest, colour-matched desk mat, or cable organiser.',
+    checkNote: 'Check their laptop/desk colour palette before ordering.',
+    poster: '/posters/night-shift.jpg',
+  },
+];
+
+export function ClueArcShowcase({ onTryCreate }) {
+  const [selectedIdx, setSelectedIdx] = useState(1);
+  const [vw, setVw] = useState(typeof window !== 'undefined' ? window.innerWidth : 1200);
+
+  useEffect(() => {
+    const onResize = () => setVw(window.innerWidth);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+
+  const xStep = vw <= 420 ? 40 : vw <= 760 ? 64 : 92;
+  const archLift = vw <= 420 ? 32 : vw <= 760 ? 48 : 66;
+  const active = DECODER_EXAMPLES[selectedIdx] || DECODER_EXAMPLES[1];
+
+  return (
+    <section className="hb-arc-section" aria-label="Inside the secret gift decoder">
+      <div className="hb-arc-panel">
+        <div className="hb-arc-grid-bg" aria-hidden="true" />
+        <div className="hb-arc-glow" aria-hidden="true" />
+
+        <div className="hb-arc-header">
+          <span className="hb-eyebrow">
+            <Gift size={13} /> INSIDE THE SECRET DECODER
+          </span>
+          <h2>See how playful answers turn into real gift clues</h2>
+          <p>Hover or tap any card in the arch to watch how Hintboxd decodes a decoy quiz pick.</p>
+        </div>
+
+        <div className="hb-arc-stage">
+          {DECODER_EXAMPLES.map((scene, idx) => {
+            const mid = (DECODER_EXAMPLES.length - 1) / 2;
+            const rel = idx - mid;
+            const norm = rel / mid;
+            const angleDeg = rel * 11;
+            const x = rel * xStep;
+            const y = -(1 - norm * norm) * archLift;
+            const isSelected = idx === selectedIdx;
+
+            return (
+              <motion.button
+                key={scene.label}
+                type="button"
+                className={`hb-arc-tile ${isSelected ? 'is-selected' : ''}`}
+                style={{ zIndex: isSelected ? 30 : 15 - Math.abs(rel) }}
+                initial={{ opacity: 0, y: 24, scale: 0.85 }}
+                whileInView={{
+                  opacity: 1,
+                  x,
+                  y: isSelected ? y - 14 : y,
+                  rotate: isSelected ? 0 : angleDeg,
+                  scale: isSelected ? 1.14 : 1,
+                }}
+                viewport={{ once: true, amount: 0.25 }}
+                whileHover={{
+                  y: y - 18,
+                  scale: 1.18,
+                  rotate: 0,
+                  zIndex: 35,
+                }}
+                transition={{ type: 'spring', stiffness: 270, damping: 22 }}
+                onMouseEnter={() => setSelectedIdx(idx)}
+                onFocus={() => setSelectedIdx(idx)}
+                onClick={() => setSelectedIdx(idx)}
+                aria-label={`Inspect clue: ${scene.label}`}
+              >
+                <img src={scene.poster} alt="" aria-hidden="true" />
+                <div className="hb-arc-tile-scrim" aria-hidden="true" />
+                <span className="hb-arc-tile-emoji" aria-hidden="true">
+                  {scene.emoji}
+                </span>
+                <span className="hb-arc-tile-label">{scene.label}</span>
+              </motion.button>
+            );
+          })}
+        </div>
+
+        {/* Live Decoy -> Unwrapped Gift Clue Translation Card (strictly below the arch, zero overlap) */}
+        <div className="hb-decoder-wrap">
+          <AnimatePresence mode="wait">
+            <motion.div
+              key={active.label}
+              className="hb-decoder-card"
+              initial={{ opacity: 0, y: 10, scale: 0.98 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: -8, scale: 0.98 }}
+              transition={{ duration: 0.22 }}
+            >
+              <div className="hb-decoder-col decoy">
+                <span className="hb-decoder-tag">WHAT THEY TAP ON QUIZPOP! · {active.round}</span>
+                <div className="hb-decoder-choice">{active.decoyChoice}</div>
+                <span className="hb-decoder-note">Feels like a normal funny quiz choice.</span>
+              </div>
+
+              <div className="hb-decoder-arrow" aria-hidden="true">
+                <ArrowRight size={20} />
+              </div>
+
+              <div className="hb-decoder-col unwrap">
+                <span className="hb-decoder-tag gold">WHAT YOU UNWRAP · {active.clueCategory}</span>
+                <div className="hb-decoder-idea">{active.giftIdea}</div>
+                <span className="hb-decoder-note">Check first: {active.checkNote}</span>
+              </div>
+            </motion.div>
+          </AnimatePresence>
+        </div>
+
+        {onTryCreate && (
+          <div style={{ marginTop: 26, position: 'relative', zIndex: 3 }}>
+            <motion.button
+              type="button"
+              className="hb-btn-primary"
+              whileHover={{ scale: 1.04, y: -2 }}
+              whileTap={{ scale: 0.96 }}
+              onClick={onTryCreate}
+            >
+              Create a secret link now <ArrowRight size={16} />
+            </motion.button>
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}

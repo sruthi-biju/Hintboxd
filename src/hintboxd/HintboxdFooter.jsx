@@ -1,22 +1,18 @@
 import React from 'react';
 import { motion } from 'framer-motion';
-import { ArrowUp, ShieldCheck } from 'lucide-react';
+import { ArrowUp, Gift, ShieldCheck } from 'lucide-react';
 import { CHALLENGES } from '../lib/challenges-catalog.js';
 import { HintboxdLogo } from './HintboxdLogo.jsx';
 
-export function HintboxdFooter({
-  mode = 'public', // 'public' | 'host'
-  onNavigateTab,
-  onPreviewChallenge,
-}) {
+export function HintboxdFooter({ onNavigateTab, onPreviewChallenge }) {
   const scrollTop = () => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const scrollToDecks = () => {
+  const scrollToSection = (id) => {
     onNavigateTab && onNavigateTab('discover');
     setTimeout(() => {
-      document.getElementById('pick-challenge')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }, 60);
   };
 
@@ -30,32 +26,28 @@ export function HintboxdFooter({
     >
       <div className="hb-footer-inner">
         <div className="hb-footer-grid">
-          {/* Brand column */}
           <div className="hb-footer-brand">
             <HintboxdLogo onClick={scrollTop} />
             <p className="hb-footer-desc">
-              {mode === 'host'
-                ? 'Play first. Pick later. Turn playful challenges into thoughtful, evidence-backed clues without spoiling the surprise.'
-                : 'Play first. Laugh later. Choice-driven challenges built for bragging rights, wild hypotheticals, and instant verdicts.'}
+              Hintboxd is a gift discovery platform disguised as fun, shareable quizzes — helping you secretly figure out what someone actually wants without spoiling the surprise.
             </p>
             <div className="hb-footer-status">
               <span className="hb-status-dot" />
-              <span>Broke Club v1 · Live</span>
+              <span>Broke Club Disguise · v1 Live</span>
             </div>
           </div>
 
-          {/* Explore column */}
           <div className="hb-footer-col">
-            <h3 className="hb-footer-heading">Explore</h3>
+            <h3 className="hb-footer-heading">Platform</h3>
             <ul className="hb-footer-list">
               <li>
-                <button type="button" className="hb-footer-link" onClick={scrollTop}>
-                  Top spotlight
+                <button type="button" className="hb-footer-link" onClick={() => scrollToSection('how-it-works')}>
+                  How the secret works
                 </button>
               </li>
               <li>
-                <button type="button" className="hb-footer-link" onClick={scrollToDecks}>
-                  Pick your challenge
+                <button type="button" className="hb-footer-link" onClick={() => scrollToSection('pick-challenge')}>
+                  Pick a disguise quiz
                 </button>
               </li>
               <li>
@@ -67,35 +59,26 @@ export function HintboxdFooter({
                     scrollTop();
                   }}
                 >
-                  Quiz library
+                  Disguise library
                 </button>
               </li>
-              {mode === 'host' ? (
-                <li>
-                  <button
-                    type="button"
-                    className="hb-footer-link"
-                    onClick={() => {
-                      onNavigateTab && onNavigateTab('links');
-                      scrollTop();
-                    }}
-                  >
-                    My links
-                  </button>
-                </li>
-              ) : (
-                <li>
-                  <a className="hb-footer-link" href="/play.html">
-                    Play Broke Club
-                  </a>
-                </li>
-              )}
+              <li>
+                <button
+                  type="button"
+                  className="hb-footer-link"
+                  onClick={() => {
+                    onNavigateTab && onNavigateTab('links');
+                    scrollTop();
+                  }}
+                >
+                  My secret links
+                </button>
+              </li>
             </ul>
           </div>
 
-          {/* Challenges column */}
           <div className="hb-footer-col">
-            <h3 className="hb-footer-heading">Decks</h3>
+            <h3 className="hb-footer-heading">Disguise Decks</h3>
             <ul className="hb-footer-list">
               {CHALLENGES.map((item) => (
                 <li key={item.id}>
@@ -112,32 +95,29 @@ export function HintboxdFooter({
             </ul>
           </div>
 
-          {/* Privacy & Principles column */}
           <div className="hb-footer-col">
-            <h3 className="hb-footer-heading">Principles</h3>
+            <h3 className="hb-footer-heading">Trust & Privacy</h3>
             <ul className="hb-footer-list hb-footer-notes">
               <li>
-                <ShieldCheck size={14} /> Zero accounts or sign-ups required
+                <Gift size={14} /> Separate BuzzFeed-style player site
               </li>
               <li>
-                <ShieldCheck size={14} /> Scores stay local until explicit share
+                <ShieldCheck size={14} /> Zero accounts or wishlists required
               </li>
               <li>
-                <ShieldCheck size={14} /> Identical rules for every player
+                <ShieldCheck size={14} /> Answers shared only if player consents
               </li>
-              {mode === 'host' && (
-                <li>
-                  <ShieldCheck size={14} /> One-click permanent report deletion
-                </li>
-              )}
+              <li>
+                <ShieldCheck size={14} /> One-click permanent report deletion
+              </li>
             </ul>
           </div>
         </div>
 
         <div className="hb-footer-bottom">
-          <span>© {new Date().getFullYear()} Hintboxd · All decks frozen & fair.</span>
+          <span>© {new Date().getFullYear()} Hintboxd · Play first. Pick later.</span>
           <div className="hb-footer-bottom-right">
-            <span className="hb-footer-kbd">Tip: Use ← → arrows to browse decks</span>
+            <span className="hb-footer-kbd">Tip: Use ← → arrows to browse disguise decks</span>
             <motion.button
               type="button"
               className="hb-back-top"

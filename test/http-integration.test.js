@@ -101,7 +101,7 @@ test('HTTP integration: built dist/ routes, poster assets, and end-to-end API fl
       ['/posters/survival-mode.jpg', 'image/jpeg'],
       ['/posters/night-shift.jpg', 'image/jpeg'],
       ['/posters/main-character.jpg', 'image/jpeg'],
-      ['/posters/hero-backdrop.jpg', 'image/jpeg'],
+      ['/posters/gift-atelier-bg.jpg', 'image/jpeg'],
     ]) {
       const r = await fetch(`${base}${route}`);
       assert.equal(r.status, 200, `${route} should return 200`);

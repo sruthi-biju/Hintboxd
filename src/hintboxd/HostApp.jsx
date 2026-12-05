@@ -31,9 +31,10 @@ import {
 } from '../lib/host-storage.js';
 import { HintboxdLogo } from './HintboxdLogo.jsx';
 import { ScrollBackdrop } from './ScrollBackdrop.jsx';
-import { ParticleHero } from './ParticleHero.jsx';
+import { GiftHero } from './GiftHero.jsx';
+import { HowItWorks } from './HowItWorks.jsx';
 import { PosterCarousel3D } from './PosterCarousel3D.jsx';
-import { ArcGallery } from './ArcGallery.jsx';
+import { ClueArcShowcase } from './ClueArcShowcase.jsx';
 import { HintboxdFooter } from './HintboxdFooter.jsx';
 import { PreviewModal } from './PreviewModal.jsx';
 
@@ -77,7 +78,7 @@ function ClueCard({ clue, isIsolated = false, index = 0 }) {
         </span>
         {!isIsolated && (
           <span style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: 11, color: 'var(--hb-gold)' }}>
-            SIGNAL {clue.score}
+            CONFIDENCE {clue.score}
           </span>
         )}
       </div>
@@ -127,7 +128,7 @@ function ClueCard({ clue, isIsolated = false, index = 0 }) {
             {clue.whatToCheck}
           </p>
           <div className="hb-eyebrow" style={{ marginTop: 10 }}>
-            <Gift size={12} /> IDEA STARTING POINTS
+            <Gift size={12} /> THOUGHTFUL GIFT STARTING POINTS
           </div>
           <ul style={{ margin: '4px 0 0', paddingLeft: 18, fontSize: 14, lineHeight: 1.55 }}>
             {clue.ideas.map((idea) => (
@@ -183,14 +184,14 @@ export function HostApp() {
         setView('deleted');
         setRecord(null);
         setError({
-          message: 'This challenge was deleted or does not exist.',
+          message: 'This secret gift link was deleted or does not exist.',
           retryable: false,
         });
       } else {
         setError({
           message:
             err.message ||
-            'Could not reach the server. Your challenge may still exist — tap Retry refresh.',
+            'Could not reach the server. Your gift dossier may still exist — tap Retry refresh.',
           retryable: true,
         });
       }
@@ -253,7 +254,7 @@ export function HostApp() {
         hostSecret: secret,
         playerToken: pToken,
         quizId: 'broke-club',
-        label: `Broke Club · ${new Date().toLocaleDateString()}`,
+        label: `Broke Club Gift Hunt · ${new Date().toLocaleDateString()}`,
       });
       setSavedLinks(updatedLinks);
       window.location.replace(`/host/#${secret}`);
@@ -262,8 +263,8 @@ export function HostApp() {
       setError({
         message:
           err.status === 409
-            ? 'Challenge ID collision — tap Create again.'
-            : err.message || 'Could not create challenge. Please try again.',
+            ? 'Link collision — tap Create again.'
+            : err.message || 'Could not create secret quiz link. Please try again.',
         retryable: true,
       });
     } finally {
@@ -273,7 +274,7 @@ export function HostApp() {
 
   const handleDelete = async () => {
     if (busy) return;
-    if (!window.confirm('Permanently delete this challenge and any shared answers? This cannot be undone.')) {
+    if (!window.confirm('Permanently delete this gift dossier and any shared answers? This cannot be undone.')) {
       return;
     }
     setBusy(true);
@@ -330,7 +331,7 @@ export function HostApp() {
     setView('studio');
     setError(null);
     if (window.location.hash) {
-      window.history.pushState(null, '', '/host/');
+      window.history.pushState(null, '', window.location.pathname || '/');
     }
   };
 
@@ -338,8 +339,8 @@ export function HostApp() {
     if (loadingReport && !record) {
       return (
         <div className="hb-card">
-          <span className="hb-eyebrow">CHECKING VAULT…</span>
-          <p style={{ margin: 0, color: 'var(--hb-muted)' }}>Loading challenge status…</p>
+          <span className="hb-eyebrow">OPENING SECRET DOSSIER…</span>
+          <p style={{ margin: 0, color: 'var(--hb-muted)' }}>Checking if your recipient has played and shared…</p>
         </div>
       );
     }
@@ -368,19 +369,19 @@ export function HostApp() {
           animate={{ opacity: 1, y: 0 }}
         >
           {error && (
-            <div style={{ marginBottom: 14, padding: 12, borderRadius: 10, background: 'rgba(224,82,99,0.16)', border: '1px solid rgba(224,82,99,0.4)' }}>
+            <div style={{ marginBottom: 14, padding: 12, borderRadius: 10, background: 'rgba(217,88,120,0.16)', border: '1px solid rgba(217,88,120,0.4)' }}>
               <strong>Refresh failed:</strong> {error.message}{' '}
               <button type="button" className="hb-btn-secondary" style={{ marginLeft: 8, padding: '5px 10px' }} onClick={() => refreshResults()}>
                 Retry refresh
               </button>
             </div>
           )}
-          <span className="hb-eyebrow">STATUS · PENDING</span>
+          <span className="hb-eyebrow">STATUS · WAITING TO UNWRAP</span>
           <h2 style={{ fontFamily: "'Playfair Display', serif", margin: '4px 0 8px' }}>
-            Waiting for the player to share
+            Waiting for them to play & share
           </h2>
           <p style={{ margin: 0, color: 'var(--hb-muted)', fontSize: 14 }}>
-            Pending cannot distinguish whether the player link is unopened, still in progress, or if they chose to play without sharing.
+            Pending cannot distinguish whether the QuizPop! decoy link is unopened, still being played, or if they chose to keep their answers private.
           </p>
         </motion.div>
       );
@@ -414,16 +415,73 @@ export function HostApp() {
           </div>
         )}
 
-        {/* Outcome HUD Card */}
+        {/* Gift Clues FIRST — because gift discovery is the core purpose! */}
+        <section className="hb-card">
+          <span className="hb-eyebrow">
+            <Gift size={13} /> UNWRAPPED GIFT CLUES
+          </span>
+          <h2 style={{ fontFamily: "'Playfair Display', serif", fontSize: 'clamp(26px, 4vw, 36px)', margin: '4px 0 8px' }}>
+            What they might actually love
+          </h2>
+          <p style={{ margin: '0 0 18px', color: 'var(--hb-muted)', fontSize: 14 }}>
+            {analysis.evidenceNote}
+          </p>
+
+          {analysis.strongClues.length > 0 ? (
+            analysis.strongClues.map((clue, i) => (
+              <ClueCard key={clue.id} clue={clue} index={i} />
+            ))
+          ) : (
+            <div className="hb-card amber" style={{ marginBottom: 14 }}>
+              <strong>No strong repeated clues yet.</strong>
+              <p style={{ margin: '6px 0 0', fontSize: 14, color: 'var(--hb-muted)' }}>
+                This run did not repeat any preference category across multiple rounds. Check any isolated hints and the full itemised receipt below.
+              </p>
+            </div>
+          )}
+
+          {analysis.isolatedHints.length > 0 && (
+            <details style={{ marginTop: 12 }}>
+              <summary style={{ cursor: 'pointer', fontWeight: 700, color: 'var(--hb-gold)', padding: '6px 0' }}>
+                Isolated single-round hints ({analysis.isolatedHints.length})
+              </summary>
+              <div style={{ marginTop: 10 }}>
+                {analysis.isolatedHints.map((hint, i) => (
+                  <ClueCard key={hint.id} clue={hint} isIsolated index={i} />
+                ))}
+              </div>
+            </details>
+          )}
+
+          {(analysis.vibeNotes.length > 0 || analysis.practicalNotes.length > 0) && (
+            <div className="hb-clue-card" style={{ marginTop: 16 }}>
+              <div className="hb-eyebrow">STYLE, COLOUR & PRACTICAL NOTES</div>
+              {analysis.vibeNotes.map((n) => (
+                <p key={`${n.round}-${n.topic}`} style={{ margin: '8px 0', fontSize: 14 }}>
+                  <strong style={{ color: 'var(--hb-gold)' }}>{n.topic}:</strong> {n.label} —{' '}
+                  <span style={{ color: 'var(--hb-muted)' }}>{n.detail}</span>
+                </p>
+              ))}
+              {analysis.practicalNotes.map((p) => (
+                <p key={`practical-${p.round}`} style={{ margin: '8px 0', fontSize: 14 }}>
+                  <strong style={{ color: '#82edd4' }}>Everyday annoyance (Round {p.round}):</strong>{' '}
+                  {p.label} — <span style={{ color: 'var(--hb-muted)' }}>{p.suggestion}</span>
+                </p>
+              ))}
+            </div>
+          )}
+        </section>
+
+        {/* Disguise Game Scorecard */}
         <section className="hb-card">
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
             <span className="hb-eyebrow">
-              <Sparkles size={13} /> GAME OUTCOME · {record.quizId} v{record.quizVersion}
+              <Sparkles size={13} /> THEIR QUIZ SCORE · {record.quizId} v{record.quizVersion}
             </span>
             {record.isLegacy && <span className="hb-pill caution">LEGACY RECORD</span>}
           </div>
 
-          <h2 style={{ fontFamily: "'Playfair Display', serif", fontSize: 'clamp(26px, 4vw, 38px)', margin: '6px 0 6px' }}>
+          <h2 style={{ fontFamily: "'Playfair Display', serif", fontSize: 'clamp(22px, 3.5vw, 30px)', margin: '6px 0 6px' }}>
             {outcome.verdict}
           </h2>
           <p style={{ margin: '0 0 16px', color: 'var(--hb-muted)', fontSize: 14 }}>{outcome.roast}</p>
@@ -492,68 +550,11 @@ export function HostApp() {
           </div>
         </section>
 
-        {/* Evidence-linked Gift Clues */}
-        <section className="hb-card">
-          <span className="hb-eyebrow">
-            <Gift size={13} /> EVIDENCE-LINKED GIFT CLUES
-          </span>
-          <h2 style={{ fontFamily: "'Playfair Display', serif", margin: '4px 0 8px' }}>
-            What their choices point toward
-          </h2>
-          <p style={{ margin: '0 0 18px', color: 'var(--hb-muted)', fontSize: 14 }}>
-            {analysis.evidenceNote}
-          </p>
-
-          {analysis.strongClues.length > 0 ? (
-            analysis.strongClues.map((clue, i) => (
-              <ClueCard key={clue.id} clue={clue} index={i} />
-            ))
-          ) : (
-            <div className="hb-card amber" style={{ marginBottom: 14 }}>
-              <strong>No strong repeated clues yet.</strong>
-              <p style={{ margin: '6px 0 0', fontSize: 14, color: 'var(--hb-muted)' }}>
-                This run did not repeat any preference category across multiple rounds. Check any single-round hints and the full itemised receipt below.
-              </p>
-            </div>
-          )}
-
-          {analysis.isolatedHints.length > 0 && (
-            <details style={{ marginTop: 12 }}>
-              <summary style={{ cursor: 'pointer', fontWeight: 700, color: 'var(--hb-gold)', padding: '6px 0' }}>
-                Isolated single-round hints ({analysis.isolatedHints.length})
-              </summary>
-              <div style={{ marginTop: 10 }}>
-                {analysis.isolatedHints.map((hint, i) => (
-                  <ClueCard key={hint.id} clue={hint} isIsolated index={i} />
-                ))}
-              </div>
-            </details>
-          )}
-
-          {(analysis.vibeNotes.length > 0 || analysis.practicalNotes.length > 0) && (
-            <div className="hb-clue-card" style={{ marginTop: 16 }}>
-              <div className="hb-eyebrow">STYLE, COLOUR & PRACTICAL NOTES</div>
-              {analysis.vibeNotes.map((n) => (
-                <p key={`${n.round}-${n.topic}`} style={{ margin: '8px 0', fontSize: 14 }}>
-                  <strong style={{ color: 'var(--hb-gold)' }}>{n.topic}:</strong> {n.label} —{' '}
-                  <span style={{ color: 'var(--hb-muted)' }}>{n.detail}</span>
-                </p>
-              ))}
-              {analysis.practicalNotes.map((p) => (
-                <p key={`practical-${p.round}`} style={{ margin: '8px 0', fontSize: 14 }}>
-                  <strong style={{ color: '#82edd4' }}>Everyday annoyance (Round {p.round}):</strong>{' '}
-                  {p.label} — <span style={{ color: 'var(--hb-muted)' }}>{p.suggestion}</span>
-                </p>
-              ))}
-            </div>
-          )}
-        </section>
-
         {/* Itemised Decision Receipt */}
         <section className="hb-card">
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
             <div>
-              <span className="hb-eyebrow">FULL AUDIT TRAIL</span>
+              <span className="hb-eyebrow">EVERY CHOICE THEY TAPPED</span>
               <h2 style={{ fontFamily: "'Playfair Display', serif", margin: '4px 0 0' }}>
                 Itemised decision receipt ({outcome.steps.length})
               </h2>
@@ -612,10 +613,10 @@ export function HostApp() {
           <header className="hb-nav">
             <HintboxdLogo onClick={() => goStudio('discover')} />
 
-            <nav className="hb-nav-tabs" aria-label="Host navigation">
+            <nav className="hb-nav-tabs" aria-label="Main navigation">
               {[
                 { id: 'discover', label: 'Discover' },
-                { id: 'library', label: 'Quiz library' },
+                { id: 'library', label: 'Disguise library' },
                 { id: 'links', label: 'My links', count: savedLinks.length },
               ].map((item) => {
                 const isActive = view === 'studio' && tab === item.id;
@@ -641,7 +642,16 @@ export function HostApp() {
             </nav>
 
             <div className="hb-nav-right">
-              <span className="hb-badge-pill">HOST STUDIO</span>
+              <motion.button
+                type="button"
+                className="hb-nav-cta"
+                disabled={busy}
+                whileHover={{ scale: 1.03 }}
+                whileTap={{ scale: 0.96 }}
+                onClick={handleCreate}
+              >
+                <Gift size={14} /> {busy ? 'Creating…' : 'New secret link'}
+              </motion.button>
             </div>
           </header>
 
@@ -654,17 +664,17 @@ export function HostApp() {
                 exit={{ opacity: 0 }}
                 transition={{ duration: 0.28 }}
               >
-                <ParticleHero
-                  eyebrow="SECRET GIFT DISCOVERY · DISGUISED AS A GAME"
-                  title="HINTBOXD"
-                  hook="Send a chaotic quiz disguised as a viral game. Unlock evidence-backed clues about what they actually love — without ever spoiling the surprise."
-                  ctaLabel="Pick your challenge"
-                  onCtaClick={() =>
+                <GiftHero
+                  busy={busy}
+                  onCreateNow={handleCreate}
+                  onScrollHow={() =>
                     document
-                      .getElementById('pick-challenge')
+                      .getElementById('how-it-works')
                       ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
                   }
                 />
+
+                <HowItWorks />
 
                 <section id="pick-challenge" className="hb-hero">
                   <motion.span
@@ -673,7 +683,7 @@ export function HostApp() {
                     whileInView={{ opacity: 1, y: 0 }}
                     viewport={{ once: true }}
                   >
-                    <Sparkles size={13} /> HOST DECKS
+                    <Sparkles size={13} /> CHOOSE YOUR DECOY QUIZ
                   </motion.span>
                   <motion.h2
                     className="hb-title"
@@ -681,8 +691,11 @@ export function HostApp() {
                     whileInView={{ opacity: 1, y: 0 }}
                     viewport={{ once: true }}
                   >
-                    Pick your challenge
+                    Pick a disguise to send
                   </motion.h2>
+                  <p className="hb-section-sub" style={{ marginBottom: 22 }}>
+                    Each quiz feels like a fun challenge to them — while quietly revealing gift clues for you.
+                  </p>
 
                   <PosterCarousel3D
                     items={CHALLENGES}
@@ -700,7 +713,19 @@ export function HostApp() {
                         transition={{ duration: 0.24 }}
                       >
                         <p className="hb-tagline">{active.tagline}</p>
-                        <p className="hb-submeta">{active.meta}</p>
+                        <p className="hb-submeta">{active.disguise}</p>
+
+                        {active.uncovers && (
+                          <div className="hb-uncover-row">
+                            <span className="hb-uncover-label">UNCOVERS:</span>
+                            {active.uncovers.slice(0, 6).map((tag) => (
+                              <span key={tag} className="hb-pill free">
+                                {tag}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+
                         <div className="hb-cta-row">
                           {active.playable ? (
                             <motion.button
@@ -711,7 +736,8 @@ export function HostApp() {
                               whileTap={{ scale: 0.96 }}
                               onClick={handleCreate}
                             >
-                              {busy ? 'Creating…' : 'Create'}
+                              <Gift size={16} />
+                              {busy ? 'Creating secret link…' : 'Create secret quiz link'}
                             </motion.button>
                           ) : (
                             <button type="button" className="hb-btn-primary" disabled>
@@ -725,7 +751,7 @@ export function HostApp() {
                             whileTap={{ scale: 0.97 }}
                             onClick={() => setPreviewChallenge(active)}
                           >
-                            Preview
+                            Preview disguise
                           </motion.button>
                         </div>
                         {error && (
@@ -736,16 +762,7 @@ export function HostApp() {
                   </div>
                 </section>
 
-                <ArcGallery
-                  title="Play first. Pick later."
-                  subtitle="Create one private link per person. They play on a completely different BuzzFeed-style quiz site with zero hint of gifts — if they choose to share, your private report decodes every clue."
-                  pillars={[
-                    { value: '2 Worlds', label: 'Player sees QuizPop!, never Hintboxd' },
-                    { value: 'Evidence', label: 'Exact choices + competing explanations' },
-                    { value: 'Private', label: 'Secret host link with 1-click delete' },
-                  ]}
-                  onSelect={() => setPreviewChallenge(CHALLENGES[DEFAULT_CHALLENGE_INDEX])}
-                />
+                <ClueArcShowcase onTryCreate={handleCreate} />
               </motion.main>
             )}
 
@@ -757,11 +774,16 @@ export function HostApp() {
                 exit={{ opacity: 0, y: -12 }}
                 transition={{ duration: 0.28 }}
               >
-                <div style={{ textAlign: 'center', padding: '10px 16px 0' }}>
-                  <span className="hb-eyebrow">HOST DECKS</span>
-                  <h1 className="hb-title" style={{ marginTop: 4 }}>
-                    Quiz library
+                <div style={{ textAlign: 'center', padding: '18px 16px 0' }}>
+                  <span className="hb-eyebrow">
+                    <Gift size={13} /> GIFT DISCOVERY DISGUISES
+                  </span>
+                  <h1 className="hb-title" style={{ marginTop: 6 }}>
+                    Disguise library
                   </h1>
+                  <p className="hb-section-sub">
+                    Every quiz looks like a standalone viral game to your recipient and maps back to honest gift clues for you.
+                  </p>
                 </div>
 
                 <div className="hb-library-grid">
@@ -781,7 +803,7 @@ export function HostApp() {
                           {item.title}
                         </h3>
                         <p style={{ margin: 0, fontSize: 13, color: 'var(--hb-muted)', flex: 1 }}>
-                          {item.tagline}
+                          {item.disguise}
                         </p>
                         <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
                           {item.playable ? (
@@ -792,7 +814,7 @@ export function HostApp() {
                               disabled={busy}
                               onClick={handleCreate}
                             >
-                              {busy ? 'Creating…' : 'Create'}
+                              {busy ? 'Creating…' : 'Create link'}
                             </button>
                           ) : (
                             <button
@@ -830,19 +852,19 @@ export function HostApp() {
               >
                 <span className="hb-eyebrow">LOCAL BROWSER BOOKMARKS</span>
                 <h1 className="hb-title" style={{ textAlign: 'left', marginTop: 4 }}>
-                  My links
+                  My secret gift links
                 </h1>
                 <p style={{ color: 'var(--hb-muted)', marginBottom: 20, fontSize: 14 }}>
-                  Challenges created in this browser appear here for convenience. Always bookmark your private host URL too — clearing browser storage clears this list.
+                  Gift dossiers created in this browser appear here for convenience. Always bookmark your private host URL too — clearing browser storage clears this list.
                 </p>
 
                 {savedLinks.length === 0 ? (
                   <div className="hb-card">
                     <p style={{ margin: '0 0 14px', color: 'var(--hb-muted)' }}>
-                      No challenges saved in this browser yet.
+                      No secret gift links saved in this browser yet.
                     </p>
                     <button type="button" className="hb-btn-primary" onClick={() => setTab('discover')}>
-                      Pick a challenge →
+                      Pick a disguise quiz →
                     </button>
                   </div>
                 ) : (
@@ -864,10 +886,10 @@ export function HostApp() {
                         className="hb-btn-primary"
                         style={{ padding: '9px 18px', fontSize: 14 }}
                         onClick={() => {
-                          window.location.hash = entry.hostSecret;
+                          window.location.href = `/host/#${entry.hostSecret}`;
                         }}
                       >
-                        Open report →
+                        Open gift dossier →
                       </button>
                     </motion.div>
                   ))
@@ -887,13 +909,13 @@ export function HostApp() {
                     <ShieldAlert size={13} /> INVALID HOST LINK
                   </span>
                   <h2 style={{ fontFamily: "'Playfair Display', serif", margin: '4px 0 8px' }}>
-                    This host URL looks incomplete
+                    This gift dossier URL looks incomplete
                   </h2>
                   <p style={{ color: 'var(--hb-muted)', marginBottom: 18 }}>
-                    Check your bookmark or create a fresh challenge from Hintboxd Studio.
+                    Check your bookmark or create a fresh secret quiz link from Hintboxd.
                   </p>
                   <button type="button" className="hb-btn-primary" onClick={() => goStudio('discover')}>
-                    Create a new challenge →
+                    Create a new secret link →
                   </button>
                 </div>
               </motion.main>
@@ -909,15 +931,15 @@ export function HostApp() {
                 <div className={`hb-card ${error ? 'amber' : ''}`}>
                   <span className="hb-eyebrow">{error ? 'NOT FOUND' : 'DELETED'}</span>
                   <h2 style={{ fontFamily: "'Playfair Display', serif", margin: '4px 0 8px' }}>
-                    {error ? 'Challenge not found' : 'Challenge permanently deleted'}
+                    {error ? 'Gift dossier not found' : 'Gift dossier permanently deleted'}
                   </h2>
                   <p style={{ color: 'var(--hb-muted)', marginBottom: 18 }}>
                     {error
                       ? error.message
-                      : 'The challenge and any shared answers were permanently removed from the server. (Receipts already copied locally by the player are unaffected.)'}
+                      : 'The invitation and any shared answers were permanently removed from storage. (Receipts already copied locally by the player are unaffected.)'}
                   </p>
                   <button type="button" className="hb-btn-primary" onClick={() => goStudio('discover')}>
-                    Create a new challenge →
+                    Create a new secret link →
                   </button>
                 </div>
               </motion.main>
@@ -933,7 +955,7 @@ export function HostApp() {
               >
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, marginBottom: 16, flexWrap: 'wrap' }}>
                   <button type="button" className="hb-btn-secondary" onClick={() => goStudio('discover')}>
-                    <ArrowLeft size={15} /> Back to studio
+                    <ArrowLeft size={15} /> Back to Hintboxd
                   </button>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                     {lastChecked && (
@@ -949,7 +971,7 @@ export function HostApp() {
                       whileTap={{ scale: 0.96 }}
                       onClick={() => refreshResults()}
                     >
-                      <RefreshCw size={15} className={loadingReport ? 'spin' : ''} />
+                      <RefreshCw size={15} />
                       {loadingReport ? 'Checking…' : 'Refresh results'}
                     </motion.button>
                   </div>
@@ -958,7 +980,7 @@ export function HostApp() {
                 {/* Two Distinct Link Cards */}
                 <div className="hb-grid-2">
                   <div className="hb-card">
-                    <span className="hb-eyebrow">1 · SEND ONLY THIS PLAYER LINK</span>
+                    <span className="hb-eyebrow">1 · SEND THIS DECOY QUIZ LINK</span>
                     <input
                       id="player-link"
                       className="hb-input"
@@ -985,23 +1007,23 @@ export function HostApp() {
                         rel="noreferrer"
                         className="hb-btn-secondary"
                         style={{ padding: '11px 12px' }}
-                        title="Open player link in new tab"
+                        title="Preview decoy quiz in new tab"
                       >
                         <ExternalLink size={15} />
                       </a>
                     </div>
                     <CopyFallbackBox text={playerFallback} />
                     <p style={{ margin: '10px 0 0', fontSize: 12, color: 'var(--hb-muted)' }}>
-                      Opens on a completely different pop-quiz design so your sibling never suspects Hintboxd. Suggested invite: “ediii try this 😂 let’s see who goes bankrupt first. Loser owes the other one a snack.”
+                      Opens on <strong>QuizPop!</strong> (a bright BuzzFeed-style quiz with zero mention of Hintboxd or gifts). Suggested message: “ediii try this 😂 let’s see who goes bankrupt first. Loser owes the other one a snack.”
                     </p>
                   </div>
 
                   <div className="hb-card amber">
                     <span className="hb-eyebrow">
-                      <KeyRound size={12} /> 2 · KEEP THIS PRIVATE HOST LINK
+                      <KeyRound size={12} /> 2 · KEEP THIS PRIVATE GIFT DOSSIER LINK
                     </span>
                     <p style={{ margin: '8px 0 12px', fontSize: 13, color: 'var(--hb-muted)' }}>
-                      Bookmark this URL privately. Anyone with the host link can view or delete the report — losing it means losing access.
+                      Bookmark this private URL. Anyone with this link can view or delete the unwrapped gift clues — losing it means losing access.
                     </p>
                     <motion.button
                       type="button"
@@ -1021,7 +1043,7 @@ export function HostApp() {
 
                 <div className="hb-card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
                   <div>
-                    <div style={{ fontWeight: 700, fontSize: 14 }}>Done with this challenge?</div>
+                    <div style={{ fontWeight: 700, fontSize: 14 }}>Picked the gift?</div>
                     <div style={{ fontSize: 12, color: 'var(--hb-muted)' }}>
                       Permanently erases this invitation and any submitted answers from storage.
                     </div>
@@ -1041,7 +1063,6 @@ export function HostApp() {
           </AnimatePresence>
 
           <HintboxdFooter
-            mode="host"
             onNavigateTab={(nextTab) => goStudio(nextTab)}
             onPreviewChallenge={setPreviewChallenge}
           />
@@ -1049,7 +1070,7 @@ export function HostApp() {
           <PreviewModal
             challenge={previewChallenge}
             onClose={() => setPreviewChallenge(null)}
-            actionLabel={busy ? 'Creating…' : 'Create Broke Club challenge →'}
+            actionLabel={busy ? 'Creating…' : 'Create secret Broke Club link →'}
             onAction={() => {
               setPreviewChallenge(null);
               handleCreate();
