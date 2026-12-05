@@ -112,7 +112,7 @@ test('HTTP integration: built dist/ routes, poster assets, and end-to-end API fl
 
     const hostKey = randomBytes(32).toString('hex');
     const playerKey = createHash('sha256').update(hostKey, 'utf8').digest('hex');
-    const answers = [1, 0, 0, 0, 0, 1]; // v2 negative bankruptcy (-$1.5M)
+    const answers = [1, 0, 0, 0, 0, 1]; // v2 negative bankruptcy (-$1.7M)
 
     const post = (body) =>
       fetch(`${base}/.netlify/functions/results`, {
@@ -128,7 +128,7 @@ test('HTTP integration: built dist/ routes, poster assets, and end-to-end API fl
     assert.equal((await post({ action: 'send', key: playerKey, answers })).status, 200);
     const submitted = await (await post({ action: 'read', key: hostKey })).json();
     assert.equal(submitted.status, 'submitted');
-    assert.equal(submitted.outcome.cash, -1_500_000);
+    assert.equal(submitted.outcome.cash, -1_700_000);
     assert.equal(submitted.outcome.verdict, 'Overdraft Main Character');
 
     assert.equal((await post({ action: 'delete', key: hostKey })).status, 200);

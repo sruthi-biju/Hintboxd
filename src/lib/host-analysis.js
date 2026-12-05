@@ -700,7 +700,9 @@ export function analyzeSubmission(answersOrOutcome, { quizVersion = null } = {})
         round: step.round,
         topic: 'Colour palette',
         label: step.label,
-        detail: `${cg.name} (free choice) — ${cg.tip}`,
+        detail: step.isFreeRound
+          ? `${cg.name} (free choice) — ${cg.tip}`
+          : `${cg.name} — ${cg.tip}`,
       });
     } else if (step.questionIndex === flexIdx) {
       const fg = FLEX_GUIDE[step.choiceIndex];

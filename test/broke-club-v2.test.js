@@ -24,9 +24,16 @@ test('Broke Club v2 has 15 questions (<= 20 max), USD pricing, and verified loca
   assert.equal(STARTING_CASH, 10_000_000);
   assert.equal(QUESTIONS.length, 15);
 
+  const freeRounds = QUESTIONS.filter((q) => q.isFreeRound);
+  assert.equal(freeRounds.length, 1, 'Quiz should include exactly one free choice round');
+  assert.equal(freeRounds[0].id, 'q05');
+
   for (const q of QUESTIONS) {
     assert.equal(q.options.length, 4);
     for (const opt of q.options) {
+      if (!q.isFreeRound) {
+        assert.ok(opt.cost > 0, `Non-free question ${q.id}:${opt.id} should not have a $0 free option`);
+      }
       assert.ok(opt.image.startsWith('/quiz-art/'), `Option ${q.id}:${opt.id} should use a local vibe image`);
       const diskPath = path.resolve('public', opt.image.slice(1));
       assert.equal(fs.existsSync(diskPath), true, `Missing image file ${diskPath}`);
@@ -52,7 +59,7 @@ test('USD currency formatting handles $0, thousands, millions, and negatives cle
 });
 
 test('Broke Club v2 supports BOTH exact $0 and negative balance scenarios', () => {
-  // Exact $0: Q1 $4M + Q2 $3M + Q3 $0 + Q4 $0 + Q5 $0 + Q6 $3M = $10M -> $0
+  // Exact $0: Q1 $4M + Q2 $3M + Q3 $50K + Q4 $150K + Q5 $0 + Q6 $2.8M = $10M -> $0
   const exactZeroAnswers = [1, 0, 0, 0, 0, 3];
   const zeroOutcome = replayRun(exactZeroAnswers);
   assert.equal(zeroOutcome.valid, true);
@@ -63,15 +70,15 @@ test('Broke Club v2 supports BOTH exact $0 and negative balance scenarios', () =
   assert.ok(zeroOutcome.personalityParagraph.length > 120);
   assert.equal(replayRun([...exactZeroAnswers, 0]).code, 'CHOICES_AFTER_BANKRUPTCY');
 
-  // Negative balance: Q1 $4M + Q2 $3M + Q3 $0 + Q4 $0 + Q5 $0 + Q6 $4.5M = $11.5M -> -$1.5M
+  // Negative balance: Q1 $4M + Q2 $3M + Q3 $50K + Q4 $150K + Q5 $0 + Q6 $4.5M = $11.7M -> -$1.7M
   const negativeAnswers = [1, 0, 0, 0, 0, 1];
   const negOutcome = replayRun(negativeAnswers);
   assert.equal(negOutcome.valid, true);
-  assert.equal(negOutcome.cash, -1_500_000);
-  assert.equal(negOutcome.cashFormatted, '−$1.5M');
+  assert.equal(negOutcome.cash, -1_700_000);
+  assert.equal(negOutcome.cashFormatted, '−$1.7M');
   assert.equal(negOutcome.bankrupt, true);
   assert.equal(negOutcome.verdictId, 'overdraft');
-  assert.ok(negOutcome.personalityParagraph.includes('−$1.5M'));
+  assert.ok(negOutcome.personalityParagraph.includes('−$1.7M'));
   assert.equal(replayRun([...negativeAnswers, 0]).code, 'CHOICES_AFTER_BANKRUPTCY');
 });
 
