@@ -20,10 +20,23 @@ import {
 import { AnimatedCashCounter } from './AnimatedCashCounter.jsx';
 import { ConfettiBurst } from './ConfettiBurst.jsx';
 
+function notifySyncPing(token, eventType) {
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      window.localStorage.setItem(
+        'qp_sync_event',
+        JSON.stringify({ k: token, e: eventType, t: Date.now() }),
+      );
+    }
+  } catch {
+    // Ignore storage quota or private-mode restrictions.
+  }
+}
+
 export function QuizPopApp() {
   const rawHash =
     typeof window !== 'undefined' && window.location.hash
-      ? window.location.hash.slice(1)
+      ? window.location.hash.slice(1).trim().toLowerCase()
       : '';
   const hasInviteToken = isValidToken(rawHash);
   const hasMalformedToken = rawHash.length > 0 && !hasInviteToken;
@@ -51,7 +64,9 @@ export function QuizPopApp() {
     setScreen('question');
     if (hasInviteToken) {
       // Non-blocking ping so the challenger's tracker shows "Quizzing in process"
-      postResults({ action: 'start', key: rawHash }).catch(() => {});
+      postResults({ action: 'start', key: rawHash })
+        .then(() => notifySyncPing(rawHash, 'start'))
+        .catch(() => {});
     }
   };
 
@@ -78,18 +93,28 @@ export function QuizPopApp() {
   const syncChoices = async (answersToSend) => {
     if (!hasInviteToken) return;
     setSyncStatus('sending');
-    try {
-      await postResults({
-        action: 'send',
-        key: rawHash,
-        answers: answersToSend,
-      });
-      setSyncStatus('synced');
-    } catch (err) {
-      if (err.status === 409) {
-        setSyncStatus('duplicate');
-      } else {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        await postResults({
+          action: 'send',
+          key: rawHash,
+          answers: answersToSend,
+        });
+        setSyncStatus('synced');
+        notifySyncPing(rawHash, 'send');
+        return;
+      } catch (err) {
+        if (err.status === 409) {
+          setSyncStatus('duplicate');
+          notifySyncPing(rawHash, 'send');
+          return;
+        }
+        if (attempt < 2 && (!err.status || err.status >= 500)) {
+          await new Promise((r) => setTimeout(r, 450 * (attempt + 1)));
+          continue;
+        }
         setSyncStatus('error');
+        return;
       }
     }
   };

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
 import {
   AlertTriangle,
@@ -184,8 +184,15 @@ export function HostApp() {
   const [savedLinks, setSavedLinks] = useState(() => getSavedHostLinks());
 
   const [hostSecret, setHostSecret] = useState(() =>
-    typeof window !== 'undefined' && window.location.hash ? window.location.hash.slice(1) : '',
+    typeof window !== 'undefined' && window.location.hash
+      ? window.location.hash.slice(1).trim().toLowerCase()
+      : '',
   );
+  const hostSecretRef = useRef(hostSecret);
+  hostSecretRef.current = hostSecret;
+  const latestReqIdRef = useRef(0);
+  const silentBusyRef = useRef(false);
+
   const [playerUrl, setPlayerUrl] = useState('');
   const [hostUrl, setHostUrl] = useState('');
   const [view, setView] = useState('studio'); // 'studio' | 'invalid' | 'panel' | 'deleted'
@@ -194,6 +201,7 @@ export function HostApp() {
   const [error, setError] = useState(null);
   const [record, setRecord] = useState(null);
   const [lastChecked, setLastChecked] = useState(null);
+  const [linkStatuses, setLinkStatuses] = useState({}); // hostSecret -> { status, hasAnswers, verdict }
 
   const [copiedPlayer, setCopiedPlayer] = useState(false);
   const [hasSharedLink, setHasSharedLink] = useState(false);
@@ -204,17 +212,36 @@ export function HostApp() {
 
   const active = CHALLENGES[activeIndex];
 
-  const refreshResults = useCallback(async (secretToRead) => {
-    const key = secretToRead || hostSecret;
+  const refreshResults = useCallback(async (secretToRead, { silent = false } = {}) => {
+    const key = (secretToRead || hostSecretRef.current || '').trim().toLowerCase();
     if (!key) return;
-    setLoadingReport(true);
-    setError(null);
+    if (silent && silentBusyRef.current) return;
+
+    const reqId = ++latestReqIdRef.current;
+    if (silent) {
+      silentBusyRef.current = true;
+    } else {
+      setLoadingReport(true);
+      setError(null);
+    }
+
     try {
       const data = await postResults({ action: 'read', key });
+      if (reqId !== latestReqIdRef.current) return;
       const decoded = data.outcome ? data : decodeStoredRecord(data);
       setRecord(decoded);
+      setError(null);
       setLastChecked(new Date());
+      setLinkStatuses((prev) => ({
+        ...prev,
+        [key]: {
+          status: decoded.answers ? 'submitted' : decoded.status || 'pending',
+          hasAnswers: Boolean(decoded.answers),
+          verdict: decoded.outcome?.verdict || null,
+        },
+      }));
     } catch (err) {
+      if (reqId !== latestReqIdRef.current) return;
       if (err.status === 404) {
         setView('deleted');
         setRecord(null);
@@ -222,7 +249,7 @@ export function HostApp() {
           message: 'This secret gift link was deleted or does not exist.',
           retryable: false,
         });
-      } else {
+      } else if (!silent) {
         setError({
           message:
             err.message ||
@@ -231,13 +258,52 @@ export function HostApp() {
         });
       }
     } finally {
-      setLoadingReport(false);
+      if (silent) {
+        silentBusyRef.current = false;
+      } else if (reqId === latestReqIdRef.current) {
+        setLoadingReport(false);
+      }
     }
-  }, [hostSecret]);
+  }, []);
+
+  const refreshSavedLinkStatuses = useCallback(async (linksList) => {
+    if (!linksList || linksList.length === 0) return;
+    const recent = linksList.slice(0, 8);
+    const results = await Promise.all(
+      recent.map(async (entry) => {
+        try {
+          const data = await postResults({ action: 'read', key: entry.hostSecret });
+          const decoded = data.outcome ? data : decodeStoredRecord(data);
+          return [
+            entry.hostSecret,
+            {
+              status: decoded.answers ? 'submitted' : decoded.status || 'pending',
+              hasAnswers: Boolean(decoded.answers),
+              verdict: decoded.outcome?.verdict || null,
+            },
+          ];
+        } catch (err) {
+          if (err.status === 404) {
+            return [entry.hostSecret, { status: 'deleted', hasAnswers: false, verdict: null }];
+          }
+          return null;
+        }
+      }),
+    );
+    const nextMap = {};
+    for (const pair of results) {
+      if (pair) nextMap[pair[0]] = pair[1];
+    }
+    if (Object.keys(nextMap).length > 0) {
+      setLinkStatuses((prev) => ({ ...prev, ...nextMap }));
+    }
+  }, []);
 
   const openChallenge = useCallback(
-    async (secret) => {
+    async (rawSecret) => {
+      const secret = (rawSecret || '').trim().toLowerCase();
       if (!secret) {
+        hostSecretRef.current = '';
         setHostSecret('');
         setRecord(null);
         setError(null);
@@ -245,12 +311,14 @@ export function HostApp() {
         return;
       }
       if (!isValidToken(secret)) {
+        hostSecretRef.current = secret;
         setHostSecret(secret);
         setRecord(null);
         setView('invalid');
         return;
       }
       const pToken = await derivePlayerToken(secret);
+      hostSecretRef.current = secret;
       setHostSecret(secret);
       setPlayerUrl(`${window.location.origin}/play.html#${pToken}`);
       setHostUrl(`${window.location.origin}/host/#${secret}`);
@@ -266,26 +334,76 @@ export function HostApp() {
   );
 
   useEffect(() => {
-    const initial = window.location.hash ? window.location.hash.slice(1) : '';
+    const initial = window.location.hash ? window.location.hash.slice(1).trim().toLowerCase() : '';
     if (initial) {
       openChallenge(initial);
     }
     const onHash = () => {
-      const next = window.location.hash ? window.location.hash.slice(1) : '';
+      const next = window.location.hash ? window.location.hash.slice(1).trim().toLowerCase() : '';
       openChallenge(next);
     };
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
   }, [openChallenge]);
 
-  // Gently auto-refresh while waiting so the 4-stage tracker updates live
+  // Live auto-refresh every 3s while visible + instant refresh on tab focus, visibility return, or cross-tab sync ping
   useEffect(() => {
     if (view !== 'panel' || !hostSecret || record?.answers) return;
-    const timer = setInterval(() => {
-      refreshResults(hostSecret);
-    }, 12000);
-    return () => clearInterval(timer);
+
+    const tick = () => {
+      if (document.visibilityState === 'visible') {
+        refreshResults(hostSecret, { silent: true });
+      }
+    };
+    const onFocus = () => refreshResults(hostSecret, { silent: true });
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        refreshResults(hostSecret, { silent: true });
+      }
+    };
+    const onStorage = (e) => {
+      if (e.key === 'qp_sync_event') {
+        refreshResults(hostSecret, { silent: true });
+      }
+    };
+
+    const timer = setInterval(tick, 3000);
+    window.addEventListener('focus', onFocus);
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('storage', onStorage);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener('focus', onFocus);
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('storage', onStorage);
+    };
   }, [view, hostSecret, record?.answers, refreshResults]);
+
+  // Also keep saved links synced on the main Hintboxd page (Discover & My links)
+  useEffect(() => {
+    if (view !== 'studio' || savedLinks.length === 0) return;
+    refreshSavedLinkStatuses(savedLinks);
+
+    const onFocus = () => refreshSavedLinkStatuses(savedLinks);
+    const onStorage = (e) => {
+      if (e.key === 'qp_sync_event') {
+        refreshSavedLinkStatuses(savedLinks);
+      }
+    };
+    const timer = setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        refreshSavedLinkStatuses(savedLinks);
+      }
+    }, 8000);
+
+    window.addEventListener('focus', onFocus);
+    window.addEventListener('storage', onStorage);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener('focus', onFocus);
+      window.removeEventListener('storage', onStorage);
+    };
+  }, [view, tab, savedLinks, refreshSavedLinkStatuses]);
 
   const handleCreate = async () => {
     if (busy) return;
@@ -302,8 +420,12 @@ export function HostApp() {
         label: `Broke Club Gift Hunt · ${new Date().toLocaleDateString()}`,
       });
       setSavedLinks(updatedLinks);
-      window.location.replace(`/host/#${secret}`);
-      await openChallenge(secret);
+      if (window.location.pathname.startsWith('/host')) {
+        window.history.replaceState(null, '', `/host/#${secret}`);
+        await openChallenge(secret);
+      } else {
+        window.location.assign(`/host/#${secret}`);
+      }
     } catch (err) {
       setError({
         message:
@@ -903,6 +1025,50 @@ export function HostApp() {
                 exit={{ opacity: 0 }}
                 transition={{ duration: 0.28 }}
               >
+                {savedLinks.some((l) => linkStatuses[l.hostSecret]?.hasAnswers) && (
+                  <div style={{ maxWidth: 960, margin: '14px auto 0', padding: '0 20px' }}>
+                    {(() => {
+                      const readyLink = savedLinks.find((l) => linkStatuses[l.hostSecret]?.hasAnswers);
+                      const readyInfo = linkStatuses[readyLink.hostSecret];
+                      return (
+                        <motion.div
+                          className="hb-card amber"
+                          initial={{ opacity: 0, y: -10 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          style={{
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            alignItems: 'center',
+                            gap: 14,
+                            flexWrap: 'wrap',
+                            marginBottom: 0,
+                          }}
+                        >
+                          <div>
+                            <span className="hb-eyebrow">
+                              <Sparkles size={12} /> NEW GIFT CLUES UNWRAPPED
+                            </span>
+                            <div style={{ fontWeight: 700, fontSize: 16 }}>
+                              {readyLink.label} — results are in!
+                              {readyInfo?.verdict ? ` (${readyInfo.verdict})` : ''}
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            className="hb-btn-primary"
+                            style={{ padding: '10px 18px', fontSize: 14 }}
+                            onClick={() => {
+                              window.location.href = `/host/#${readyLink.hostSecret}`;
+                            }}
+                          >
+                            <Gift size={15} /> Open gift recommendations →
+                          </button>
+                        </motion.div>
+                      );
+                    })()}
+                  </div>
+                )}
+
                 <GiftHero
                   busy={busy}
                   onCreateNow={handleCreate}
@@ -1120,31 +1286,52 @@ export function HostApp() {
                     </button>
                   </div>
                 ) : (
-                  savedLinks.map((entry) => (
-                    <motion.div
-                      key={entry.hostSecret}
-                      className="hb-card"
-                      whileHover={{ y: -2 }}
-                      style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}
-                    >
-                      <div>
-                        <div style={{ fontWeight: 700 }}>{entry.label}</div>
-                        <div style={{ fontSize: 12, color: 'var(--hb-muted)', fontFamily: "'JetBrains Mono', monospace" }}>
-                          Created {new Date(entry.createdAt).toLocaleString()}
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        className="hb-btn-primary"
-                        style={{ padding: '9px 18px', fontSize: 14 }}
-                        onClick={() => {
-                          window.location.href = `/host/#${entry.hostSecret}`;
-                        }}
+                  savedLinks.map((entry) => {
+                    const live = linkStatuses[entry.hostSecret];
+                    const badgeText =
+                      live?.status === 'submitted'
+                        ? 'Results ready — open gift guide'
+                        : live?.status === 'in_progress'
+                          ? 'Quizzing in process'
+                          : live?.status === 'deleted'
+                            ? 'Deleted'
+                            : 'Link shared · Waiting';
+                    const badgeTone =
+                      live?.status === 'submitted'
+                        ? 'free'
+                        : live?.status === 'in_progress'
+                          ? 'caution'
+                          : '';
+                    return (
+                      <motion.div
+                        key={entry.hostSecret}
+                        className="hb-card"
+                        whileHover={{ y: -2 }}
+                        style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}
                       >
-                        Open gift dossier →
-                      </button>
-                    </motion.div>
-                  ))
+                        <div>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 4 }}>
+                            <span style={{ fontWeight: 700 }}>{entry.label}</span>
+                            <span className={`hb-pill ${badgeTone}`}>{badgeText}</span>
+                          </div>
+                          <div style={{ fontSize: 12, color: 'var(--hb-muted)', fontFamily: "'JetBrains Mono', monospace" }}>
+                            Created {new Date(entry.createdAt).toLocaleString()}
+                            {live?.verdict ? ` · ${live.verdict}` : ''}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          className="hb-btn-primary"
+                          style={{ padding: '9px 18px', fontSize: 14 }}
+                          onClick={() => {
+                            window.location.href = `/host/#${entry.hostSecret}`;
+                          }}
+                        >
+                          {live?.status === 'submitted' ? 'View gift guide →' : 'Open gift dossier →'}
+                        </button>
+                      </motion.div>
+                    );
+                  })
                 )}
               </motion.main>
             )}

@@ -114,10 +114,10 @@ const RAW_QUESTIONS = [
     id: 'q11',
     prompt: 'One tiny everyday annoyance gets magically solved forever.',
     options: [
-      { text: 'Phone battery always dying', cost: 0, aura: 15, image: '/quiz-art/smartwatch-tech.jpg' },
-      { text: 'Uncooperative bad hair days', cost: 0, aura: 15, image: '/quiz-art/skincare-beauty.jpg' },
-      { text: 'Cluttered, tangled desk', cost: 0, aura: 20, image: '/quiz-art/desk-setup.jpg' },
-      { text: 'Loud, noisy surroundings', cost: 0, aura: 20, image: '/quiz-art/music-headphones.jpg' },
+      { text: 'Phone battery always dying', cost: 0, aura: 15, image: '/quiz-art/phone-battery.jpg' },
+      { text: 'Uncooperative bad hair days', cost: 0, aura: 15, image: '/quiz-art/hair-care.jpg' },
+      { text: 'Cluttered, tangled desk', cost: 0, aura: 20, image: '/quiz-art/messy-desk.jpg' },
+      { text: 'Loud, noisy surroundings', cost: 0, aura: 20, image: '/quiz-art/noisy-street.jpg' },
     ],
   },
   {
@@ -126,7 +126,7 @@ const RAW_QUESTIONS = [
     options: [
       { text: 'My favourite jewellery or shoes', cost: 0, aura: 15, image: '/quiz-art/jewellery-style.jpg' },
       { text: 'Skincare & fragrance essentials', cost: 0, aura: 20, image: '/quiz-art/skincare-beauty.jpg' },
-      { text: 'My everyday headphones or earbuds', cost: 0, aura: 20, image: '/quiz-art/vinyl-lounge.jpg' },
+      { text: 'My everyday headphones or earbuds', cost: 0, aura: 20, image: '/quiz-art/music-headphones.jpg' },
       { text: 'My journal and favourite pens', cost: 0, aura: 25, image: '/quiz-art/journal-pens.jpg' },
     ],
   },

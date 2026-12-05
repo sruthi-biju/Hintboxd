@@ -173,7 +173,8 @@ export function createResultsHandler({
         return reply({ ok: true, status: 'in_progress', startedAt: started.startedAt });
       }
 
-      // action === 'send': validate answers strictly against this record's exact quizVersion
+      // action === 'send': validate answers against this record's version,
+      // and allow pending legacy v1 records to accept valid v2 submissions seamlessly.
       if (decoded.answers !== null) {
         return reply(
           { error: 'already_submitted', message: 'A response has already been submitted for this challenge.' },
@@ -181,7 +182,15 @@ export function createResultsHandler({
         );
       }
 
-      const replayed = replayByVersion(decoded.quizId, decoded.quizVersion, answers);
+      let targetVersion = decoded.quizVersion;
+      let replayed = replayByVersion(decoded.quizId, targetVersion, answers);
+      if (!replayed.valid && targetVersion !== ACTIVE_QUIZ_VERSION) {
+        const activeCheck = replayByVersion(ACTIVE_QUIZ_ID, ACTIVE_QUIZ_VERSION, answers);
+        if (activeCheck.valid) {
+          targetVersion = ACTIVE_QUIZ_VERSION;
+          replayed = activeCheck;
+        }
+      }
       if (!replayed.valid) {
         return reply(
           { error: replayed.code.toLowerCase(), message: replayed.message },
@@ -189,13 +198,35 @@ export function createResultsHandler({
         );
       }
 
-      const updated = buildSubmittedRecord(rawData, answers, { now: nowFn() });
-      const write = await db.setJSON(id, updated, { onlyIfMatch: item.etag });
+      const baseRecord =
+        targetVersion !== decoded.quizVersion
+          ? { ...rawData, quizId: ACTIVE_QUIZ_ID, quizVersion: targetVersion }
+          : rawData;
+      let updated = buildSubmittedRecord(baseRecord, answers, { now: nowFn() });
+      let write = await db.setJSON(id, updated, { onlyIfMatch: item.etag });
+
+      // Handle transient CAS mismatch (e.g., concurrent `start` ping updating etag while `send` arrived)
       if (!write || !write.modified) {
-        return reply(
-          { error: 'already_submitted', message: 'A response was already recorded for this challenge.' },
-          409,
-        );
+        const latestItem = await db.getWithMetadata(id, { type: 'json' });
+        const latestDecoded = latestItem?.data ? decodeStoredRecord(latestItem.data) : null;
+        if (!latestDecoded || !latestDecoded.valid || latestDecoded.answers !== null) {
+          return reply(
+            { error: 'already_submitted', message: 'A response was already recorded for this challenge.' },
+            409,
+          );
+        }
+        const retryBase =
+          targetVersion !== latestDecoded.quizVersion
+            ? { ...latestItem.data, quizId: ACTIVE_QUIZ_ID, quizVersion: targetVersion }
+            : latestItem.data;
+        updated = buildSubmittedRecord(retryBase, answers, { now: nowFn() });
+        write = await db.setJSON(id, updated, { onlyIfMatch: latestItem.etag });
+        if (!write || !write.modified) {
+          return reply(
+            { error: 'already_submitted', message: 'A response was already recorded for this challenge.' },
+            409,
+          );
+        }
       }
 
       return reply({

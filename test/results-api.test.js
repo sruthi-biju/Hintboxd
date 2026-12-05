@@ -244,3 +244,74 @@ test('Legacy v1 records containing only answers still decode cleanly without mut
   assert.equal(readAfter.outcome.bankrupt, true);
   assert.equal(readAfter.outcome.endDay, 45);
 });
+
+test('Pending legacy v1 link seamlessly upgrades when player submits v2 answers', async () => {
+  const store = createMemoryBlobStore();
+  const hostLegacyV1 = makeHostSecret();
+  const idLegacyV1 = sha256(hostLegacyV1);
+  store._entries.set(idLegacyV1, {
+    data: {
+      schemaVersion: 2,
+      quizId: 'broke-club',
+      quizVersion: 1,
+      createdAt: '2026-12-05T10:00:00.000Z',
+      startedAt: null,
+      submittedAt: null,
+      answers: null,
+    },
+    etag: 'legacy-v1-etag',
+  });
+
+  const handler = createResultsHandler({
+    getStoreFn: () => store,
+    nowFn: () => new Date('2026-12-06T01:00:00.000Z'),
+  });
+
+  const sendRes = await handler(
+    makeRequest({ action: 'send', key: idLegacyV1, answers: V2_CHEAPEST_RUN }),
+  );
+  assert.equal(sendRes.status, 200);
+  const sendBody = await sendRes.json();
+  assert.equal(sendBody.quizVersion, 2);
+
+  const readRes = await handler(makeRequest({ action: 'read', key: hostLegacyV1 }));
+  assert.equal(readRes.status, 200);
+  const readBody = await readRes.json();
+  assert.equal(readBody.status, 'submitted');
+  assert.equal(readBody.quizVersion, 2);
+  assert.deepEqual(readBody.answers, V2_CHEAPEST_RUN);
+  assert.equal(readBody.outcome.quizVersion, 2);
+});
+
+test('Concurrent start ping updating etag does not block send submission', async () => {
+  let startCompleted = false;
+  const store = createMemoryBlobStore({
+    beforeSetHook: async (key, opts) => {
+      // Simulate a late `start` write changing the etag right before the first `send` CAS write
+      if (opts.onlyIfMatch !== undefined && !startCompleted) {
+        startCompleted = true;
+        const current = store._entries.get(key);
+        if (current && current.data.answers === null) {
+          store._entries.set(key, {
+            data: { ...current.data, startedAt: '2026-12-06T00:05:00.000Z' },
+            etag: 'etag-after-start',
+          });
+        }
+      }
+    },
+  });
+
+  const handler = createResultsHandler({ getStoreFn: () => store });
+  const host = makeHostSecret();
+  const player = sha256(host);
+  await handler(makeRequest({ action: 'create', key: host }));
+
+  const sendRes = await handler(
+    makeRequest({ action: 'send', key: player, answers: V2_CHEAPEST_RUN }),
+  );
+  assert.equal(sendRes.status, 200);
+
+  const readBody = await (await handler(makeRequest({ action: 'read', key: host }))).json();
+  assert.equal(readBody.status, 'submitted');
+  assert.deepEqual(readBody.answers, V2_CHEAPEST_RUN);
+});

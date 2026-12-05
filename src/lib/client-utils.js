@@ -26,6 +26,7 @@ export async function postResults(payload) {
   try {
     response = await fetch('/.netlify/functions/results', {
       method: 'POST',
+      cache: 'no-store',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
     });
