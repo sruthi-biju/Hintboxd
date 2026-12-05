@@ -1,16 +1,15 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
-import { ArrowRight, ChevronsDown, Eye, Gift, Sparkles } from 'lucide-react';
+import { motion } from 'framer-motion';
+import { ArrowRight, BookOpen, ChevronsDown, Gift } from 'lucide-react';
 
 // Champagne gold, warm gift-tag cream, ribbon coral, wax-seal rose, fairy-light lavender
 const PALETTE = ['#fdf6ea', '#f4c977', '#ea7256', '#d95878', '#b89eff'];
 
-export function GiftHero({ onCreateNow, onScrollHow, busy }) {
+export function GiftHero({ onCreateNow, onOpenTutorial, onScrollDecks, busy }) {
   const canvasRef = useRef(null);
   const containerRef = useRef(null);
   const pointerRef = useRef({ x: -9999, y: -9999, active: false, burst: 0 });
   const [reducedMotion, setReducedMotion] = useState(false);
-  const [previewSide, setPreviewSide] = useState('decoy'); // 'decoy' | 'dossier'
 
   useEffect(() => {
     const mq = window.matchMedia?.('(prefers-reduced-motion: reduce)');
@@ -20,14 +19,6 @@ export function GiftHero({ onCreateNow, onScrollHow, busy }) {
       mq.addEventListener?.('change', handler);
       return () => mq.removeEventListener?.('change', handler);
     }
-  }, []);
-
-  // Auto-flip the mini magic-trick card every 5s unless user clicks it
-  useEffect(() => {
-    const timer = setInterval(() => {
-      setPreviewSide((s) => (s === 'decoy' ? 'dossier' : 'decoy'));
-    }, 4800);
-    return () => clearInterval(timer);
   }, []);
 
   useEffect(() => {
@@ -60,7 +51,7 @@ export function GiftHero({ onCreateNow, onScrollHow, busy }) {
       off.height = height;
       const octx = off.getContext('2d');
 
-      const fontSize = Math.min(Math.max(width * 0.145, 50), 128);
+      const fontSize = Math.min(Math.max(width * 0.148, 52), 132);
       octx.clearRect(0, 0, width, height);
       octx.fillStyle = '#ffffff';
       octx.textAlign = 'center';
@@ -260,81 +251,25 @@ export function GiftHero({ onCreateNow, onScrollHow, busy }) {
           className="hb-hero-hook"
           initial={{ opacity: 0, y: 12 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.5, delay: 0.12 }}
+          transition={{ duration: 0.5, delay: 0.14 }}
         >
-          A gift discovery platform disguised as fun, shareable quizzes — helping you secretly figure out what someone actually wants without ever spoiling the surprise.
+          Hintboxd is a gift discovery platform disguised as fun, shareable quizzes — helping you secretly figure out what someone actually wants without spoiling the surprise.
         </motion.p>
 
-        {/* Live Interactive "The Magic Trick" Mini-Toggle Card */}
         <motion.div
-          className="hb-trick-card"
-          initial={{ opacity: 0, y: 14 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.5, delay: 0.22 }}
+          className="hb-hero-hint-tag"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          transition={{ delay: 0.35 }}
         >
-          <div className="hb-trick-tabs" role="tablist" aria-label="Compare what they see vs what you unwrap">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={previewSide === 'decoy'}
-              className={`hb-trick-tab ${previewSide === 'decoy' ? 'active' : ''}`}
-              onClick={() => setPreviewSide('decoy')}
-            >
-              <Eye size={13} /> What they see
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={previewSide === 'dossier'}
-              className={`hb-trick-tab ${previewSide === 'dossier' ? 'active' : ''}`}
-              onClick={() => setPreviewSide('dossier')}
-            >
-              <Gift size={13} /> What you unwrap
-            </button>
-          </div>
-
-          <AnimatePresence mode="wait">
-            {previewSide === 'decoy' ? (
-              <motion.div
-                key="decoy"
-                className="hb-trick-body decoy"
-                initial={{ opacity: 0, y: 6 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -6 }}
-                transition={{ duration: 0.22 }}
-              >
-                <span className="hb-trick-badge pink">QuizPop! · Viral Quiz</span>
-                <p>
-                  <strong>“Pick a free sponsor drop:”</strong> 🎧 Headphones · 📸 Instant camera · 🎒 Crossbody bag
-                </p>
-                <small>Looks like a totally separate BuzzFeed-style quiz. Zero mention of gifts or Hintboxd.</small>
-              </motion.div>
-            ) : (
-              <motion.div
-                key="dossier"
-                className="hb-trick-body dossier"
-                initial={{ opacity: 0, y: 6 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -6 }}
-                transition={{ duration: 0.22 }}
-              >
-                <span className="hb-trick-badge gold">
-                  <Sparkles size={11} /> Your Secret Hintboxd Report
-                </span>
-                <p>
-                  <strong>Photography & memories (Strong clue):</strong> Instant camera + Picnic & photos → try a printed mini album or film packs.
-                </p>
-                <small>Backed by exact choices, colour/vibe notes, and what to check before buying.</small>
-              </motion.div>
-            )}
-          </AnimatePresence>
+          Hover or tap the title to scatter gold dust
         </motion.div>
 
         <motion.div
           className="hb-hero-actions"
           initial={{ opacity: 0, y: 12 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.5, delay: 0.3 }}
+          transition={{ duration: 0.5, delay: 0.24 }}
         >
           <motion.button
             type="button"
@@ -351,22 +286,22 @@ export function GiftHero({ onCreateNow, onScrollHow, busy }) {
             className="hb-btn-secondary"
             whileHover={{ scale: 1.03, y: -1 }}
             whileTap={{ scale: 0.97 }}
-            onClick={onScrollHow}
+            onClick={onOpenTutorial}
           >
-            See how it works
+            <BookOpen size={15} /> How it works
           </motion.button>
         </motion.div>
 
         <motion.button
           type="button"
           className="hb-scroll-cue"
-          onClick={onScrollHow}
+          onClick={onScrollDecks}
           animate={{ y: [0, 6, 0] }}
           transition={{ repeat: Infinity, duration: 2.1, ease: 'easeInOut' }}
-          aria-label="Scroll down"
+          aria-label="Scroll down to pick a disguise quiz"
         >
           <ChevronsDown size={22} />
-          <span>Scroll Down</span>
+          <span>Pick a disguise</span>
         </motion.button>
       </div>
     </section>

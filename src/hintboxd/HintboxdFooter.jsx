@@ -41,8 +41,15 @@ export function HintboxdFooter({ onNavigateTab, onPreviewChallenge }) {
             <h3 className="hb-footer-heading">Platform</h3>
             <ul className="hb-footer-list">
               <li>
-                <button type="button" className="hb-footer-link" onClick={() => scrollToSection('how-it-works')}>
-                  How the secret works
+                <button
+                  type="button"
+                  className="hb-footer-link"
+                  onClick={() => {
+                    onNavigateTab && onNavigateTab('how');
+                    scrollTop();
+                  }}
+                >
+                  How it works
                 </button>
               </li>
               <li>

@@ -32,7 +32,7 @@ import {
 import { HintboxdLogo } from './HintboxdLogo.jsx';
 import { ScrollBackdrop } from './ScrollBackdrop.jsx';
 import { GiftHero } from './GiftHero.jsx';
-import { HowItWorks } from './HowItWorks.jsx';
+import { HowItWorksTutorial } from './HowItWorksTutorial.jsx';
 import { PosterCarousel3D } from './PosterCarousel3D.jsx';
 import { ClueArcShowcase } from './ClueArcShowcase.jsx';
 import { HintboxdFooter } from './HintboxdFooter.jsx';
@@ -616,6 +616,7 @@ export function HostApp() {
             <nav className="hb-nav-tabs" aria-label="Main navigation">
               {[
                 { id: 'discover', label: 'Discover' },
+                { id: 'how', label: 'How it works' },
                 { id: 'library', label: 'Disguise library' },
                 { id: 'links', label: 'My links', count: savedLinks.length },
               ].map((item) => {
@@ -667,14 +668,16 @@ export function HostApp() {
                 <GiftHero
                   busy={busy}
                   onCreateNow={handleCreate}
-                  onScrollHow={() =>
+                  onOpenTutorial={() => {
+                    goStudio('how');
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                  }}
+                  onScrollDecks={() =>
                     document
-                      .getElementById('how-it-works')
+                      .getElementById('pick-challenge')
                       ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
                   }
                 />
-
-                <HowItWorks />
 
                 <section id="pick-challenge" className="hb-hero">
                   <motion.span
@@ -764,6 +767,17 @@ export function HostApp() {
 
                 <ClueArcShowcase onTryCreate={handleCreate} />
               </motion.main>
+            )}
+
+            {view === 'studio' && tab === 'how' && (
+              <HowItWorksTutorial
+                busy={busy}
+                onCreateNow={handleCreate}
+                onOpenDecks={() => {
+                  goStudio('library');
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
+              />
             )}
 
             {view === 'studio' && tab === 'library' && (
