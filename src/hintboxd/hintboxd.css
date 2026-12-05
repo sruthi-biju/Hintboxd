@@ -37,18 +37,75 @@ body {
 .hb-shell {
   position: relative;
   min-height: 100vh;
-  background:
-    radial-gradient(ellipse 70% 50% at 50% 18%, rgba(200, 104, 43, 0.14), transparent 65%),
-    radial-gradient(ellipse 60% 45% at 85% 85%, rgba(73, 179, 154, 0.08), transparent 60%),
-    linear-gradient(180deg, #0b0f17 0%, #0e131e 55%, #090c13 100%);
+  background: #0a0e16;
   overflow-x: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Scroll Progress Hairline & Parallax Background Image */
+.hb-scroll-progress {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2.5px;
+  transform-origin: 0% 50%;
+  background: linear-gradient(90deg, var(--hb-amber), var(--hb-gold), #a99aff);
+  z-index: 80;
+  pointer-events: none;
+  box-shadow: 0 0 12px rgba(240, 194, 108, 0.6);
+}
+
+.hb-backdrop-wrap {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.hb-backdrop-img {
+  position: absolute;
+  inset: -10% -4%;
+  background-size: cover;
+  background-position: center top;
+  background-repeat: no-repeat;
+  will-change: transform, opacity;
+}
+
+.hb-backdrop-orb {
+  position: absolute;
+  top: -12%;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 82vw;
+  height: 62vh;
+  border-radius: 50%;
+  background: radial-gradient(
+    ellipse at center,
+    rgba(200, 104, 43, 0.2) 0%,
+    rgba(130, 102, 245, 0.14) 42%,
+    transparent 74%
+  );
+  filter: blur(48px);
+  will-change: transform;
+}
+
+.hb-backdrop-veil {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse 68% 58% at 50% 34%, rgba(10, 14, 22, 0.35), rgba(8, 11, 18, 0.92) 85%),
+    linear-gradient(180deg, rgba(9, 13, 20, 0.32) 0%, rgba(10, 14, 22, 0.78) 58%, #080b12 100%);
+  will-change: opacity;
 }
 
 .hb-grain {
   pointer-events: none;
   position: fixed;
   inset: 0;
-  opacity: 0.045;
+  opacity: 0.04;
   background-image: radial-gradient(rgba(255, 255, 255, 0.6) 0.5px, transparent 0.5px);
   background-size: 6px 6px;
   z-index: 1;
@@ -57,6 +114,9 @@ body {
 .hb-content {
   position: relative;
   z-index: 2;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
 }
 
 /* Top Navbar */
@@ -1031,6 +1091,174 @@ body {
   box-shadow: var(--hb-shadow);
 }
 
+/* Professional Editorial Footer */
+.hb-footer {
+  margin-top: auto;
+  position: relative;
+  background: linear-gradient(180deg, rgba(9, 12, 19, 0.86) 0%, #06080e 100%);
+  border-top: 1px solid var(--hb-border);
+  backdrop-filter: blur(12px);
+}
+
+.hb-footer::before {
+  content: '';
+  position: absolute;
+  top: -1px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(680px, 78%);
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(240, 194, 108, 0.55), transparent);
+}
+
+.hb-footer-inner {
+  max-width: 1160px;
+  margin: 0 auto;
+  padding: 52px 24px 28px;
+}
+
+.hb-footer-grid {
+  display: grid;
+  grid-template-columns: 1.5fr 1fr 1fr 1.25fr;
+  gap: 36px;
+  padding-bottom: 36px;
+  border-bottom: 1px solid rgba(244, 236, 224, 0.09);
+}
+
+.hb-footer-desc {
+  color: var(--hb-muted);
+  font-size: 13.5px;
+  line-height: 1.65;
+  margin: 14px 0 16px;
+  max-width: 310px;
+}
+
+.hb-footer-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: rgba(73, 179, 154, 0.1);
+  border: 1px solid rgba(73, 179, 154, 0.35);
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 11px;
+  color: #82edd4;
+}
+
+.hb-status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #49b39a;
+  box-shadow: 0 0 8px #49b39a;
+}
+
+.hb-footer-heading {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: var(--hb-gold);
+  margin: 4px 0 14px;
+}
+
+.hb-footer-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.hb-footer-link {
+  background: none;
+  border: none;
+  padding: 0;
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  font-size: 14px;
+  color: rgba(244, 236, 224, 0.78);
+  text-decoration: none;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  transition: color 0.18s ease, transform 0.18s ease;
+}
+
+.hb-footer-link:hover {
+  color: var(--hb-cream);
+  transform: translateX(3px);
+}
+
+.hb-footer-soon {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(244, 236, 224, 0.08);
+  color: var(--hb-muted);
+}
+
+.hb-footer-notes li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--hb-muted);
+}
+
+.hb-footer-notes svg {
+  color: var(--hb-teal);
+  flex-shrink: 0;
+}
+
+.hb-footer-bottom {
+  padding-top: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  font-size: 12.5px;
+  color: var(--hb-muted);
+}
+
+.hb-footer-bottom-right {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.hb-footer-kbd {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 11px;
+  color: rgba(244, 236, 224, 0.55);
+}
+
+.hb-back-top {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--hb-border-strong);
+  background: rgba(244, 236, 224, 0.06);
+  color: var(--hb-cream);
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.hb-back-top:hover {
+  border-color: var(--hb-gold);
+  color: var(--hb-gold);
+}
+
 :focus-visible {
   outline: 2.5px solid var(--hb-gold);
   outline-offset: 3px;
@@ -1078,6 +1306,11 @@ body {
 
   .hb-arc-pillars {
     grid-template-columns: 1fr;
+  }
+
+  .hb-footer-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 28px;
   }
 }
 
@@ -1148,5 +1381,14 @@ body {
 
   .hb-arc-tile-label {
     font-size: 8.5px;
+  }
+
+  .hb-footer-grid {
+    grid-template-columns: 1fr;
+    gap: 24px;
+  }
+
+  .hb-footer-inner {
+    padding: 36px 16px 24px;
   }
 }

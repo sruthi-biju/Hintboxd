@@ -3,9 +3,11 @@ import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
 import { Play, Sparkles } from 'lucide-react';
 import { CHALLENGES, DEFAULT_CHALLENGE_INDEX } from '../lib/challenges-catalog.js';
 import { HintboxdLogo } from './HintboxdLogo.jsx';
+import { ScrollBackdrop } from './ScrollBackdrop.jsx';
 import { ParticleHero } from './ParticleHero.jsx';
 import { PosterCarousel3D } from './PosterCarousel3D.jsx';
 import { ArcGallery } from './ArcGallery.jsx';
+import { HintboxdFooter } from './HintboxdFooter.jsx';
 import { PreviewModal } from './PreviewModal.jsx';
 
 export function HintboxdHomeApp() {
@@ -26,6 +28,7 @@ export function HintboxdHomeApp() {
   return (
     <MotionConfig reducedMotion="user">
       <div className="hb-shell">
+        <ScrollBackdrop />
         <div className="hb-grain" aria-hidden="true" />
         <div className="hb-content">
           <header className="hb-nav">
@@ -213,6 +216,12 @@ export function HintboxdHomeApp() {
               </motion.main>
             )}
           </AnimatePresence>
+
+          <HintboxdFooter
+            mode="public"
+            onNavigateTab={setTab}
+            onPreviewChallenge={setPreviewChallenge}
+          />
 
           <PreviewModal
             challenge={previewChallenge}

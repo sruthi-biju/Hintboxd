@@ -30,9 +30,11 @@ import {
   saveHostLinkEntry,
 } from '../lib/host-storage.js';
 import { HintboxdLogo } from './HintboxdLogo.jsx';
+import { ScrollBackdrop } from './ScrollBackdrop.jsx';
 import { ParticleHero } from './ParticleHero.jsx';
 import { PosterCarousel3D } from './PosterCarousel3D.jsx';
 import { ArcGallery } from './ArcGallery.jsx';
+import { HintboxdFooter } from './HintboxdFooter.jsx';
 import { PreviewModal } from './PreviewModal.jsx';
 
 function formatTime(date) {
@@ -604,6 +606,7 @@ export function HostApp() {
   return (
     <MotionConfig reducedMotion="user">
       <div className="hb-shell">
+        <ScrollBackdrop />
         <div className="hb-grain" aria-hidden="true" />
         <div className="hb-content">
           <header className="hb-nav">
@@ -1036,6 +1039,12 @@ export function HostApp() {
               </motion.main>
             )}
           </AnimatePresence>
+
+          <HintboxdFooter
+            mode="host"
+            onNavigateTab={(nextTab) => goStudio(nextTab)}
+            onPreviewChallenge={setPreviewChallenge}
+          />
 
           <PreviewModal
             challenge={previewChallenge}
