@@ -1,0 +1,608 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Hintboxd · Host Dashboard</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <main id="app" aria-live="polite"></main>
+  <script type="module">
+    import { TOTAL_QUESTIONS, formatMoney } from '/lib/broke-club-v1.js';
+    import { analyzeSubmission } from '/lib/host-analysis.js';
+    import { decodeStoredRecord } from '/lib/record-codec.js';
+    import {
+      copyTextWithFallback,
+      derivePlayerToken,
+      el,
+      generateHostSecret,
+      isValidToken,
+      postResults,
+    } from '/lib/client-utils.js';
+
+    const app = document.getElementById('app');
+
+    let state = {
+      hostSecret: location.hash ? location.hash.slice(1) : '',
+      playerUrl: '',
+      hostUrl: '',
+      view: 'home', // 'home' | 'invalid' | 'panel' | 'deleted'
+      busy: false,
+      loadingReport: false,
+      error: null, // { message, retryable, code }
+      record: null,
+      lastChecked: null,
+    };
+
+    function formatTime(date) {
+      if (!date) return '';
+      return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    }
+
+    function renderShell(statusText, children) {
+      app.innerHTML = '';
+      app.append(
+        el('header', {}, [
+          el('span', { textContent: 'HINTBOXD / HOST' }),
+          el('span', { textContent: statusText }),
+        ]),
+        el('article', {}, children),
+      );
+    }
+
+    async function handleCreate() {
+      if (state.busy) return;
+      state.busy = true;
+      state.error = null;
+      render();
+
+      try {
+        const secret = generateHostSecret();
+        await postResults({ action: 'create', key: secret });
+        state.hostSecret = secret;
+        location.replace('/host/#' + secret);
+        await openChallenge(secret);
+      } catch (err) {
+        state.error = {
+          message:
+            err.status === 409
+              ? 'Challenge ID collision — tap Create challenge again.'
+              : err.message || 'Could not create challenge. Please try again.',
+          retryable: true,
+          code: err.code || 'CREATE_ERROR',
+        };
+      } finally {
+        state.busy = false;
+        render();
+      }
+    }
+
+    async function openChallenge(secret) {
+      if (!isValidToken(secret)) {
+        state.view = 'invalid';
+        state.record = null;
+        render();
+        return;
+      }
+
+      const playerToken = await derivePlayerToken(secret);
+      state.hostSecret = secret;
+      state.playerUrl = `${location.origin}/play.html#${playerToken}`;
+      state.hostUrl = `${location.origin}/host/#${secret}`;
+      state.view = 'panel';
+      await refreshResults();
+    }
+
+    async function refreshResults() {
+      if (state.loadingReport) return;
+      state.loadingReport = true;
+      state.error = null;
+      render();
+
+      try {
+        const data = await postResults({ action: 'read', key: state.hostSecret });
+        const decoded = data.outcome ? data : decodeStoredRecord(data);
+        state.record = decoded;
+        state.lastChecked = new Date();
+      } catch (err) {
+        if (err.status === 404) {
+          state.view = 'deleted';
+          state.record = null;
+          state.error = {
+            message: 'This challenge was deleted or does not exist.',
+            retryable: false,
+            code: 'NOT_FOUND',
+          };
+        } else {
+          state.error = {
+            message: err.message || 'Could not reach the server. Your challenge may still exist — try refreshing again.',
+            retryable: true,
+            code: err.code || 'READ_ERROR',
+          };
+        }
+      } finally {
+        state.loadingReport = false;
+        render();
+      }
+    }
+
+    async function handleDelete() {
+      if (state.busy) return;
+      if (!confirm('Permanently delete this challenge and any shared answers? This cannot be undone.')) {
+        return;
+      }
+      state.busy = true;
+      state.error = null;
+      render();
+
+      try {
+        await postResults({ action: 'delete', key: state.hostSecret });
+        state.record = null;
+        state.view = 'deleted';
+        state.error = null;
+        history.replaceState(null, '', '/host/');
+      } catch (err) {
+        if (err.status === 404) {
+          state.record = null;
+          state.view = 'deleted';
+          state.error = null;
+          history.replaceState(null, '', '/host/');
+        } else {
+          state.error = {
+            message: err.message || 'Could not delete right now. Try again.',
+            retryable: true,
+            code: err.code || 'DELETE_ERROR',
+          };
+        }
+      } finally {
+        state.busy = false;
+        render();
+      }
+    }
+
+    function renderHome() {
+      const children = [
+        el('small', { className: 'eyebrow', textContent: 'GIFT CLUE FINDER · HOST' }),
+        el('h1', {}, ['Play first.', el('br'), el('em', { textContent: 'Pick later.' })]),
+        el('p', {
+          textContent:
+            'Create one private challenge per person and send only the player link. They play for bragging rights; if they choose to share, you get their score, receipt, and gift clues.',
+        }),
+        el('label', { for: 'quiz-select', className: 'eyebrow', textContent: 'SELECT GAME' }),
+        el('select', { id: 'quiz-select', 'aria-label': 'Game' }, [
+          el('option', { value: 'broke-club:1', textContent: '₹100 crore · Broke Club (v1)' }),
+        ]),
+        el('button', {
+          type: 'button',
+          disabled: state.busy,
+          textContent: state.busy ? 'Creating challenge…' : 'Create challenge →',
+          onClick: handleCreate,
+        }),
+        state.error
+          ? el('div', { className: 'banner error', textContent: state.error.message })
+          : null,
+        el('div', { className: 'card-box soft' }, [
+          el('small', { className: 'eyebrow', textContent: 'SUGGESTED SIBLING INVITE' }),
+          el('p', {
+            style: 'margin:6px 0 0',
+            textContent:
+              '“ediii try this 😂 let’s see who goes bankrupt first. Loser owes the other one a snack.”',
+          }),
+        ]),
+      ];
+      renderShell('CREATE CHALLENGE', children);
+    }
+
+    function renderInvalid() {
+      renderShell('INVALID LINK', [
+        el('h2', { textContent: 'Invalid host link' }),
+        el('div', {
+          className: 'banner error',
+          textContent:
+            'This host URL is incomplete or malformed. Check your bookmark or create a fresh challenge.',
+        }),
+        el('a', { className: 'btn', href: '/host/', textContent: 'Create a new challenge →' }),
+      ]);
+    }
+
+    function renderDeleted() {
+      renderShell('DELETED', [
+        el('h2', { textContent: state.error ? 'Challenge not found' : 'Challenge deleted' }),
+        el('div', {
+          className: state.error ? 'banner warn' : 'banner ok',
+          textContent: state.error
+            ? state.error.message
+            : 'The challenge and any shared answers were permanently deleted from the server.',
+        }),
+        el('p', {
+          className: 'muted',
+          textContent:
+            'Note: deleting the challenge removes stored answers from the server, but does not erase receipts someone already copied locally.',
+        }),
+        el('a', { className: 'btn', href: '/host/', textContent: 'Create a new challenge →' }),
+      ]);
+    }
+
+    function renderClueCard(clue, isIsolated = false) {
+      const evidenceItems = clue.evidence.map((ev) =>
+        el('li', { className: 'evidence-item' }, [
+          el('div', {}, [
+            el('strong', { textContent: ev.label }),
+            ' ',
+            el('span', {
+              className: ev.isFreeRound ? 'pill free' : 'pill neutral',
+              textContent: ev.isFreeRound ? 'FREE ROUND' : ev.costFormatted,
+            }),
+            ev.isCheapestInRound
+              ? el('span', { className: 'pill caution', textContent: 'CHEAPEST PICK' })
+              : null,
+          ]),
+          el('div', {
+            className: 'muted',
+            textContent: `Round ${ev.round} (Day ${ev.day}): ${ev.prompt}`,
+          }),
+        ]),
+      );
+
+      const cardChildren = [
+        el('div', {}, [
+          el('span', {
+            className: isIsolated ? 'pill caution' : 'pill',
+            textContent: isIsolated
+              ? 'SINGLE HINT'
+              : `${clue.evidenceCount} CLUE${clue.evidenceCount === 1 ? '' : 'S'} · ${clue.distinctContexts} CONTEXTS`,
+          }),
+        ]),
+        el('h3', { textContent: clue.name }),
+        el('p', { textContent: clue.whyItFits }),
+        el('ul', { className: 'evidence-list' }, evidenceItems),
+        el('p', { className: 'muted' }, [
+          el('strong', { textContent: 'Competing explanation: ' }),
+          clue.competingExplanation,
+        ]),
+      ];
+
+      if (!isIsolated) {
+        cardChildren.push(
+          el('p', { className: 'muted' }, [
+            el('strong', { textContent: 'Before buying: ' }),
+            clue.whatToCheck,
+          ]),
+          el('small', { className: 'eyebrow', textContent: 'IDEA STARTING POINTS' }),
+          el(
+            'ul',
+            { className: 'idea-list' },
+            clue.ideas.map((idea) => el('li', { textContent: idea })),
+          ),
+        );
+      }
+
+      return el('div', { className: 'card-box' }, cardChildren);
+    }
+
+    function renderReportSection() {
+      if (state.loadingReport && !state.record) {
+        return el('div', { className: 'banner info', textContent: 'Loading challenge status…' });
+      }
+
+      if (state.error && !state.record) {
+        return el('div', { className: 'banner error' }, [
+          el('p', { textContent: state.error.message }),
+          el('button', {
+            type: 'button',
+            className: 'secondary',
+            textContent: 'Retry refresh',
+            onClick: refreshResults,
+          }),
+        ]);
+      }
+
+      if (!state.record) return null;
+
+      const wrapper = el('div', { id: 'report' });
+
+      if (state.error) {
+        wrapper.append(
+          el('div', { className: 'banner error' }, [
+            el('p', { textContent: `Refresh failed: ${state.error.message}` }),
+            el('button', {
+              type: 'button',
+              className: 'secondary',
+              textContent: 'Retry refresh',
+              onClick: refreshResults,
+            }),
+          ]),
+        );
+      }
+
+      if (!state.record.answers) {
+        wrapper.append(
+          el('div', { className: 'banner info' }, [
+            el('strong', { textContent: 'Pending — waiting for the player to share.' }),
+            el('p', {
+              style: 'margin:6px 0 0',
+              textContent:
+                'Pending cannot distinguish whether the link is unopened, still being played, or if they chose to keep their run private.',
+            }),
+          ]),
+        );
+        return wrapper;
+      }
+
+      const outcome = state.record.outcome;
+      if (!outcome) {
+        wrapper.append(
+          el('div', {
+            className: 'banner warn',
+            textContent:
+              `Decoded legacy record (${state.record.answers.length} choices), but it did not match a complete v1 run: ${state.record.legacyWarning || 'incomplete data'}.`,
+          }),
+        );
+        return wrapper;
+      }
+
+      const analysis = analyzeSubmission(outcome);
+
+      // 1. Score summary
+      wrapper.append(
+        el('h2', { textContent: 'Game outcome' }),
+        el('div', {}, [
+          el('span', {
+            className: 'pill neutral',
+            textContent: `${state.record.quizId} v${state.record.quizVersion}`,
+          }),
+          state.record.isLegacy
+            ? el('span', { className: 'pill caution', textContent: 'LEGACY RECORD' })
+            : null,
+        ]),
+        el('div', { className: 'stats-grid' }, [
+          el('div', { className: 'stat-tile full' }, [
+            el('span', { className: 'stat-label', textContent: 'Verdict' }),
+            el('span', { className: 'stat-value', textContent: outcome.verdict }),
+          ]),
+          el('div', { className: 'stat-tile' }, [
+            el('span', { className: 'stat-label', textContent: 'Ending day' }),
+            el('span', { className: 'stat-value', textContent: `Day ${outcome.endDay} / 100` }),
+          ]),
+          el('div', { className: 'stat-tile' }, [
+            el('span', { className: 'stat-label', textContent: 'Remaining balance' }),
+            el('span', { className: 'stat-value', textContent: outcome.cashFormatted }),
+          ]),
+          el('div', { className: 'stat-tile' }, [
+            el('span', { className: 'stat-label', textContent: 'Aura' }),
+            el('span', { className: 'stat-value', textContent: `${outcome.aura} aura` }),
+          ]),
+          el('div', { className: 'stat-tile' }, [
+            el('span', { className: 'stat-label', textContent: 'Decisions' }),
+            el('span', {
+              className: 'stat-value',
+              textContent: `${outcome.answeredCount} / ${TOTAL_QUESTIONS}`,
+            }),
+          ]),
+          el('div', { className: 'stat-tile full' }, [
+            el('span', { className: 'stat-label', textContent: 'Biggest bill' }),
+            el('span', {
+              className: 'stat-value',
+              textContent: `${outcome.topBill.label} (${outcome.topBill.costFormatted})`,
+            }),
+          ]),
+        ]),
+        el('p', { className: 'muted', textContent: outcome.roast }),
+      );
+
+      // 2. Gift clues
+      wrapper.append(
+        el('h2', { textContent: 'Gift clues' }),
+        el('p', { className: 'muted', textContent: analysis.evidenceNote }),
+      );
+
+      if (analysis.strongClues.length > 0) {
+        for (const clue of analysis.strongClues) {
+          wrapper.append(renderClueCard(clue, false));
+        }
+      } else {
+        wrapper.append(
+          el('div', { className: 'banner warn' }, [
+            el('strong', { textContent: 'No strong repeated clues yet.' }),
+            el('p', {
+              style: 'margin:6px 0 0',
+              textContent:
+                'This run did not repeat any preference category across multiple rounds. Review any isolated hints and the full itemised receipt below before drawing conclusions.',
+            }),
+          ]),
+        );
+      }
+
+      if (analysis.isolatedHints.length > 0) {
+        wrapper.append(
+          el('details', {}, [
+            el('summary', {
+              textContent: `Isolated single-round hints (${analysis.isolatedHints.length})`,
+            }),
+            ...analysis.isolatedHints.map((hint) => renderClueCard(hint, true)),
+          ]),
+        );
+      }
+
+      if (analysis.practicalNotes.length > 0 || analysis.vibeNotes.length > 0) {
+        const extraChildren = [];
+        for (const note of analysis.vibeNotes) {
+          extraChildren.push(
+            el('p', {}, [
+              el('strong', { textContent: `${note.topic}: ` }),
+              `${note.label} — ${note.detail}`,
+            ]),
+          );
+        }
+        for (const pNote of analysis.practicalNotes) {
+          extraChildren.push(
+            el('p', {}, [
+              el('strong', { textContent: `Everyday annoyance (Round ${pNote.round}): ` }),
+              `${pNote.label} — ${pNote.suggestion}`,
+            ]),
+          );
+        }
+        wrapper.append(
+          el('div', { className: 'card-box soft' }, [
+            el('h3', { textContent: 'Style, colour & practical notes' }),
+            ...extraChildren,
+          ]),
+        );
+      }
+
+      // 3. Itemised receipt
+      const receiptItems = outcome.steps.map((step) =>
+        el('li', { className: 'receipt-item' }, [
+          el('div', { className: 'receipt-meta' }, [
+            el('span', { textContent: `R${step.round} · DAY ${step.day}` }),
+            el('span', {
+              textContent: `${step.costFormatted} · ${step.auraDelta > 0 ? '+' : ''}${step.auraDelta} aura · Left: ${formatMoney(step.cashAfter)}`,
+            }),
+          ]),
+          el('div', { textContent: step.prompt }),
+          el('div', { className: 'receipt-choice', textContent: step.label }),
+        ]),
+      );
+
+      wrapper.append(
+        el('h2', { textContent: 'Itemised decision receipt' }),
+        el('div', { className: 'card-box' }, [
+          el('ul', { className: 'receipt-list' }, receiptItems),
+        ]),
+      );
+
+      return wrapper;
+    }
+
+    function renderPanel() {
+      const playerCopyFallback = el('div', { hidden: true });
+      const hostCopyFallback = el('div', { hidden: true });
+
+      const playerInput = el('input', {
+        id: 'player-link',
+        type: 'text',
+        readonly: true,
+        value: state.playerUrl,
+        'aria-label': 'Player challenge link',
+      });
+      playerInput.addEventListener('focus', () => playerInput.select());
+
+      const copyPlayerBtn = el('button', {
+        type: 'button',
+        textContent: 'Copy player link',
+        onClick: async () => {
+          const res = await copyTextWithFallback(state.playerUrl, playerCopyFallback);
+          copyPlayerBtn.textContent = res.copied ? 'Player link copied ✓' : 'Select player link above';
+        },
+      });
+
+      const copyHostBtn = el('button', {
+        type: 'button',
+        className: 'secondary',
+        textContent: 'Copy private host link (keep secret)',
+        onClick: async () => {
+          const res = await copyTextWithFallback(state.hostUrl, hostCopyFallback);
+          copyHostBtn.textContent = res.copied ? 'Private host link copied ✓' : 'Select host link below';
+        },
+      });
+
+      const refreshBtn = el('button', {
+        type: 'button',
+        className: 'lime',
+        disabled: state.loadingReport,
+        textContent: state.loadingReport ? 'Checking for results…' : 'Refresh results',
+        onClick: refreshResults,
+      });
+
+      const deleteBtn = el('button', {
+        type: 'button',
+        className: 'danger',
+        disabled: state.busy,
+        textContent: state.busy ? 'Deleting…' : 'Delete challenge & answers',
+        onClick: handleDelete,
+      });
+
+      const statusBadge = state.record?.answers
+        ? 'SUBMITTED'
+        : state.error
+          ? 'ERROR'
+          : 'PENDING';
+
+      renderShell(statusBadge, [
+        el('h2', { textContent: 'Your challenge' }),
+        el('div', { className: 'card-box' }, [
+          el('small', { className: 'eyebrow', textContent: '1 · SEND ONLY THIS LINK TO THE PLAYER' }),
+          playerInput,
+          copyPlayerBtn,
+          playerCopyFallback,
+          el('small', {
+            className: 'muted',
+            textContent:
+              'Create a separate challenge if you also want to play and record your own run.',
+          }),
+        ]),
+        el('div', { className: 'card-box warn' }, [
+          el('small', { className: 'eyebrow', textContent: '2 · SAVE YOUR PRIVATE HOST LINK' }),
+          el('p', {
+            style: 'margin:6px 0 8px',
+            textContent:
+              'Bookmark this page or save the private link below. Anyone with the host URL can view or delete the report — losing it means losing access.',
+          }),
+          copyHostBtn,
+          hostCopyFallback,
+        ]),
+        refreshBtn,
+        state.lastChecked
+          ? el('small', {
+              className: 'muted',
+              textContent: `Last checked at ${formatTime(state.lastChecked)}`,
+            })
+          : null,
+        renderReportSection(),
+        el('hr', { style: 'border:0;border-top:2px dashed #19172a;margin:20px 0' }),
+        deleteBtn,
+        el('div', { className: 'link-row' }, [
+          el('a', {
+            className: 'text-link',
+            href: '/host/',
+            textContent: '+ New challenge (bookmark this page first)',
+          }),
+          el('a', {
+            className: 'text-link',
+            href: '/',
+            textContent: 'Open public game page',
+          }),
+        ]),
+      ]);
+    }
+
+    function render() {
+      if (state.view === 'home') renderHome();
+      else if (state.view === 'invalid') renderInvalid();
+      else if (state.view === 'deleted') renderDeleted();
+      else renderPanel();
+    }
+
+    window.addEventListener('hashchange', () => {
+      const next = location.hash ? location.hash.slice(1) : '';
+      if (!next) {
+        state.hostSecret = '';
+        state.record = null;
+        state.error = null;
+        state.view = 'home';
+        render();
+      } else if (next !== state.hostSecret) {
+        openChallenge(next);
+      }
+    });
+
+    if (state.hostSecret) {
+      openChallenge(state.hostSecret);
+    } else {
+      render();
+    }
+  </script>
+</body>
+</html>

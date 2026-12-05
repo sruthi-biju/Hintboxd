@@ -1,26 +1,37 @@
-<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Round Club</title>
-<style>
-*{box-sizing:border-box}body{margin:0;color:#19172a;background:#c2afff radial-gradient(#a58ded 1px,transparent 1px) 0 0/18px 18px;font:17px system-ui}main{max-width:570px;margin:4vh auto;padding:18px}article,button,header{border:3px solid;border-radius:18px;background:#fff9e9;padding:20px;box-shadow:5px 6px #19172a}header{display:flex;justify-content:space-between;background:#ccff66;margin-bottom:20px;font:bold 15px monospace}h1,h2{letter-spacing:-.055em;line-height:1.02;font-weight:1000}h1{font-size:clamp(44px,9vw,76px);margin:16px 0}h2{font-size:32px}button{cursor:pointer;color:inherit;font:bold 16px system-ui;width:100%;padding:15px;background:#ff94bd;margin:7px 0}button:active{transform:translate(3px,4px);box-shadow:none}section{display:grid;grid-template-columns:1fr 1fr;gap:12px}section button{background:#fff;margin:0}section button:hover{background:#ccff66}b{display:block;font-size:36px}small{display:block;margin-top:9px;font: bold 13px monospace}pre{white-space:pre-wrap;font-size:14px}center{font-size:78px;transform:rotate(-7deg)}em{background:#ccff66;font-style:normal}progress{width:100%;accent-color:#693de2}</style>
-<main><header>ROUND CLUB / HOST</header><article><div id="home"><small>GIFT FINDER · 01</small><h1>Play first.<br><em>Pick later.</em></h1><p>Choose a game and create a fresh challenge for each person.</p><select style="width:100%;padding:14px;font-size:17px"><option>₹100 crore · Broke Club</option></select><button onclick="create(this)">Create challenge →</button></div><div id="panel" hidden><h2>Your challenge</h2>Send only this player link<input id="link" readonly style="width:100%;padding:12px"><button onclick="navigator.clipboard.writeText(link.value).then(()=>this.textContent='Copied ✓').catch(()=>link.select())">Copy player link</button><p>Bookmark this host page privately. Anyone with its URL can view or delete the report. Losing it means losing access.</p><button onclick="load()">Refresh results</button><div id="report"></div><button onclick="removeRound()">Delete challenge & answers</button><a href="/">New challenge</a></div><p id="err"></p></article></main>
-<script src="questions.js"></script><script>
-let key=location.hash.slice(1)
-const hex=a=>Array.from(new Uint8Array(a),n=>n.toString(16).padStart(2,'0')).join('')
-async function api(action){err.textContent='';let r=await fetch('/.netlify/functions/results',{method:'POST',body:JSON.stringify({key,action})});if(!r.ok)throw Error(r.status===404?'Challenge expired or deleted':'Server unavailable. Try again.');return r.json()}
-window.onunhandledrejection=e=>err.textContent=e.reason.message
-async function create(b){b.disabled=true;try{key=hex(crypto.getRandomValues(new Uint8Array(32)));await api('create');location.replace('/#'+key);await load()}finally{b.disabled=false}}
-async function removeRound(){if(confirm('Permanently delete this challenge?')){await api('delete');location.replace('/')}}
-async function load(){home.hidden=true;panel.hidden=false;link.value=location.origin+'/play.html#'+hex(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(key)))
-const {answers:a}=await api('read');if(!a){report.textContent='Waiting for the player to share their choices.';return}
-let picks=a.map((v,i)=>Q[i][v+1]),groups=[
-['Music','music|headphone|earbud|guitar|concert|karaoke','Check their favourite artist. Try a vinyl-style playlist print or concert tickets.'],
-['Photography','photo|camera|shot|scrapbook|video diary|filmma','Try a mini album of shared memories or an instant camera if they enjoy printing.'],
-['Creative time','art studio|illustration|pottery|stationery|journal|made it','Try a sketchbook with brush pens or a pottery session together.'],
-['Cosy evenings','plush|bed|reading|bookshop|editions|series|cabin','Pair a soft throw with a book from a favourite author.'],
-['Gaming','gaming|gamer|games|esports|arcade|streak','Try an arcade outing or a desk mat in their chosen colour.'],
-['Personal style','jewellery|bracelet|bag|sneaker|wardrobe|streetwear|shoes','Look for a bag or bracelet similar to what they picked.'],
-['Food','baking|chef|pastry|cake|feast|snack|pizza','Try a dessert trail together or a baking class.'],
-['Experiences','travel|yacht|adventure|surfing|go-kart|tokyo|seoul','Plan a day out inspired by their destination or activity.']]
-let ranked=groups.map(([name,re,idea])=>({name,idea,h:picks.filter(p=>new RegExp(re,'i').test(p))})).sort((a,b)=>b.h.length-a.h.length).filter(x=>x.h.length).slice(0,3)
-report.innerHTML='<h2>Gift clues</h2><p>Based on '+a.length+' decisions. Repeated clues carry more weight. Game strategy can influence choices.</p>'+ranked.map(x=>'<h3>'+x.name+' · '+x.h.length+' clue(s)</h3>'+x.h.join(' / ')+'<p>'+x.idea+'</p>').join('')+'<h2>Decision receipt</h2>'+picks.map((p,i)=>'<p>'+Q[i][0]+'<br><strong>'+p+'</strong></p>').join('')}
-if(key)load()
-</script>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Hintboxd · Broke in 100 Days?</title>
+  <script>
+    // Preserve legacy /#H host bookmarks without moving secrets into query params.
+    (function () {
+      var hash = location.hash ? location.hash.slice(1) : '';
+      if (/^[a-f0-9]{64}$/.test(hash)) {
+        location.replace('/host/#' + hash);
+      }
+    })();
+  </script>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <main>
+    <header>
+      <span>HINTBOXD</span>
+      <span>BROKE CLUB · 100 DAYS</span>
+    </header>
+    <article>
+      <div class="hero-emoji" aria-hidden="true">💸</div>
+      <small class="eyebrow">THE 100-DAY SIBLING CHALLENGE</small>
+      <h1>₹100 crore.<br><em>How fast</em><br>can you go broke?</h1>
+      <p>30 chaotic decisions. Zero adult supervision. Keep more cash than your sibling to win bragging rights — aura breaks ties. Loser owes snacks.</p>
+      <a class="btn" href="/play.html">Play Broke Club →</a>
+      <div class="card-box soft">
+        <p style="margin-bottom:0"><strong>Got a challenge link?</strong> Open the exact link your sibling or friend sent you so your run belongs to their challenge.</p>
+      </div>
+      <small class="muted">No account, no typing, no nonsense. Everything stays on your device unless you choose to share at the end.</small>
+    </article>
+  </main>
+</body>
+</html>

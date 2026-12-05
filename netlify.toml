@@ -1,8 +1,16 @@
 [build]
- publish = "public"
- functions = "netlify/functions"
+  publish = "public"
+  functions = "netlify/functions"
+
 [[headers]]
- for = "/*"
- [headers.values]
- Referrer-Policy = "no-referrer"
- X-Frame-Options = "DENY"
+  for = "/*"
+  [headers.values]
+    Referrer-Policy = "no-referrer"
+    X-Frame-Options = "DENY"
+    X-Content-Type-Options = "nosniff"
+
+[[headers]]
+  for = "/host/*"
+  [headers.values]
+    X-Robots-Tag = "noindex, nofollow"
+    Cache-Control = "no-store"

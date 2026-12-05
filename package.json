@@ -1,1 +1,13 @@
-{"dependencies":{"@netlify/blobs":"^10.0.0"}}
+{
+  "name": "hintboxd",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "dev": "npx netlify-cli dev"
+  },
+  "dependencies": {
+    "@netlify/blobs": "^10.0.0"
+  }
+}
