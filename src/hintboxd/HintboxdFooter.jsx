@@ -66,7 +66,7 @@ export function HintboxdFooter({ onNavigateTab, onPreviewChallenge, onOpenPolicy
                     scrollTop();
                   }}
                 >
-                  Quiz library
+                  Disguise library
                 </button>
               </li>
               <li>

@@ -1288,6 +1288,7 @@ body {
 
 .hb-lib-card img {
   width: 100%;
+  height: auto;
   aspect-ratio: 2 / 3;
   object-fit: cover;
   display: block;
@@ -2209,6 +2210,7 @@ body {
 
 .hb-preview-opt img {
   width: 100%;
+  height: auto;
   aspect-ratio: 16 / 10;
   object-fit: cover;
   display: block;

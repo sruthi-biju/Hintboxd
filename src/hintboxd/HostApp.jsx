@@ -53,6 +53,7 @@ import { HintboxdLogo } from './HintboxdLogo.jsx';
 import { ScrollBackdrop } from './ScrollBackdrop.jsx';
 import { GiftHero } from './GiftHero.jsx';
 import { HowItWorksTutorial } from './HowItWorksTutorial.jsx';
+import { PosterCarousel3D } from './PosterCarousel3D.jsx';
 import { ClueArcShowcase } from './ClueArcShowcase.jsx';
 import { HintboxdFooter } from './HintboxdFooter.jsx';
 import { PreviewModal } from './PreviewModal.jsx';
@@ -114,6 +115,7 @@ export function HostApp() {
   const primaryQuiz = getChallengeById(DEFAULT_QUIZ_ID);
 
   const [tab, setTab] = useState('discover');
+  const [activeIndex, setActiveIndex] = useState(0);
   const [previewChallenge, setPreviewChallenge] = useState(null);
   const [createModalOpen, setCreateModalOpen] = useState(false);
   const [createError, setCreateError] = useState('');
@@ -1202,10 +1204,10 @@ export function HostApp() {
 
             <nav className="hb-nav-tabs" aria-label="Main navigation">
               {[
-                { id: 'discover', label: 'Discover' },
-                { id: 'links', label: 'My links', count: user ? activeLinkCount : visibleLinks.length },
+                { id: 'discover', label: 'Home' },
                 { id: 'how', label: 'How it works' },
                 { id: 'library', label: 'Library' },
+                { id: 'links', label: 'My links', count: user ? activeLinkCount : visibleLinks.length },
               ].map((item) => {
                 const isActive = view === 'studio' && tab === item.id;
                 return (
@@ -1309,65 +1311,91 @@ export function HostApp() {
                   }
                 />
 
-                {/* Single preselected active cover when 1 quiz is live (no swiping through locked decks!) */}
+                {/* 3D Animated Disguise Carousel (Available + Coming Soon Quizzes) */}
                 <section id="pick-challenge" className="hb-hero">
                   <span className="hb-eyebrow">
-                    <Sparkles size={13} /> READY TO SEND · {activeChallenges.length} ACTIVE QUIZ
+                    <Sparkles size={13} /> STEP 1 · CHOOSE A QUIZ DISGUISE
                   </span>
-                  <h2 className="hb-title" style={{ marginTop: 6 }}>
-                    {primaryQuiz.title}
-                  </h2>
+                  <motion.h2
+                    className="hb-title"
+                    style={{ marginTop: 6 }}
+                    initial={{ opacity: 0, y: 12 }}
+                    whileInView={{ opacity: 1, y: 0 }}
+                    viewport={{ once: true }}
+                  >
+                    Pick a disguise to send
+                  </motion.h2>
+                  <p className="hb-section-sub" style={{ marginBottom: 22 }}>
+                    Each quiz feels like a fun challenge to them — while quietly revealing gift clues for you.
+                  </p>
 
-                  <div className="hb-single-cover-card">
-                    <div className="hb-single-cover-art">
-                      <ResponsiveImage
-                        src={primaryQuiz.poster}
-                        entry={POSTER_MANIFEST[primaryQuiz.poster]}
-                        alt={`${primaryQuiz.title} cover poster`}
-                        sizes="(max-width: 640px) 78vw, 320px"
-                        width="320"
-                        height="480"
-                        loading="eager"
-                        fetchPriority="high"
-                      />
-                    </div>
-                    <div className="hb-single-cover-body">
-                      <span className="hb-pill free">{primaryQuiz.meta}</span>
-                      <p className="hb-tagline" style={{ textAlign: 'left', marginTop: 10 }}>
-                        {primaryQuiz.tagline}
-                      </p>
-                      <p style={{ margin: '0 0 14px', color: 'var(--hb-muted)', fontSize: 14.5, lineHeight: 1.6, textAlign: 'left' }}>
-                        {primaryQuiz.clueLine}
-                      </p>
+                  <PosterCarousel3D
+                    items={CHALLENGES}
+                    activeIndex={activeIndex}
+                    onChange={setActiveIndex}
+                  />
 
-                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 18 }}>
-                        {primaryQuiz.uncovers.slice(0, 6).map((tag) => (
-                          <span key={tag} className="hb-pill">
-                            {tag}
-                          </span>
-                        ))}
-                      </div>
+                  <div className="hb-meta-block">
+                    <AnimatePresence mode="wait">
+                      {(() => {
+                        const active = CHALLENGES[activeIndex] || primaryQuiz;
+                        return (
+                          <motion.div
+                            key={active.id}
+                            initial={{ opacity: 0, y: 10 }}
+                            animate={{ opacity: 1, y: 0 }}
+                            exit={{ opacity: 0, y: -8 }}
+                            transition={{ duration: 0.24 }}
+                          >
+                            <p className="hb-tagline">{active.tagline}</p>
+                            <p className="hb-submeta">{active.disguise}</p>
 
-                      <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'center' }}>
-                        <motion.button
-                          type="button"
-                          className="hb-btn-primary"
-                          disabled={busy}
-                          whileHover={{ scale: 1.03, y: -2 }}
-                          whileTap={{ scale: 0.96 }}
-                          onClick={openCreateModal}
-                        >
-                          <Gift size={16} /> Find a gift
-                        </motion.button>
-                        <button
-                          type="button"
-                          className="hb-btn-secondary"
-                          onClick={() => setPreviewChallenge(primaryQuiz)}
-                        >
-                          <Play size={14} /> Preview quiz locally
-                        </button>
-                      </div>
-                    </div>
+                            {active.uncovers && (
+                              <div className="hb-uncover-row">
+                                <span className="hb-uncover-label">UNCOVERS:</span>
+                                {active.uncovers.slice(0, 6).map((tag) => (
+                                  <span key={tag} className="hb-pill free">
+                                    {tag}
+                                  </span>
+                                ))}
+                              </div>
+                            )}
+
+                            <div className="hb-cta-row">
+                              {active.playable ? (
+                                <motion.button
+                                  type="button"
+                                  className="hb-btn-primary"
+                                  disabled={busy}
+                                  whileHover={{ scale: 1.03, y: -2 }}
+                                  whileTap={{ scale: 0.96 }}
+                                  onClick={openCreateModal}
+                                >
+                                  <Gift size={16} /> {busy ? 'Creating…' : 'Find a gift'}
+                                </motion.button>
+                              ) : (
+                                <button
+                                  type="button"
+                                  className="hb-btn-secondary"
+                                  disabled
+                                >
+                                  Coming soon
+                                </button>
+                              )}
+                              <motion.button
+                                type="button"
+                                className="hb-btn-secondary"
+                                whileHover={{ scale: 1.02 }}
+                                whileTap={{ scale: 0.97 }}
+                                onClick={() => setPreviewChallenge(active)}
+                              >
+                                <Play size={14} /> Preview disguise
+                              </motion.button>
+                            </div>
+                          </motion.div>
+                        );
+                      })()}
+                    </AnimatePresence>
                   </div>
                 </section>
 
@@ -1396,13 +1424,13 @@ export function HostApp() {
               >
                 <div style={{ textAlign: 'center', padding: '18px 16px 0' }}>
                   <span className="hb-eyebrow">
-                    <Gift size={13} /> QUIZ LIBRARY
+                    <Gift size={13} /> GIFT DISCOVERY DISGUISES
                   </span>
                   <h1 className="hb-title" style={{ marginTop: 6 }}>
-                    Available & upcoming quizzes
+                    Disguise library
                   </h1>
                   <p className="hb-section-sub">
-                    Broke Club is live today. Upcoming decks stay out of the main send path until their rounds and clue rules are verified.
+                    Every quiz looks like a standalone viral game to your recipient and maps back to honest gift clues for you.
                   </p>
                 </div>
 
@@ -1420,10 +1448,8 @@ export function HostApp() {
                         src={item.poster}
                         entry={POSTER_MANIFEST[item.poster]}
                         alt={item.title}
-                        sizes="(max-width: 640px) 84vw, 320px"
+                        sizes="(max-width: 640px) 84vw, 240px"
                         loading="lazy"
-                        width="320"
-                        height="480"
                       />
                       <div className="hb-lib-body">
                         <span className="hb-eyebrow">{item.badge}</span>
@@ -1431,7 +1457,7 @@ export function HostApp() {
                           {item.title}
                         </h3>
                         <p style={{ margin: 0, fontSize: 13, color: 'var(--hb-muted)', flex: 1 }}>
-                          {item.clueLine}
+                          {item.disguise}
                         </p>
                         <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
                           {item.playable ? (
