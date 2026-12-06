@@ -116,7 +116,7 @@ export function HostApp() {
 
   const [tab, setTab] = useState('discover');
   const [activeIndex, setActiveIndex] = useState(0);
-  const [previewChallenge, setPreviewChallenge] = useState(null);
+  const [preview, setPreview] = useState(null);
   const [createModalOpen, setCreateModalOpen] = useState(false);
   const [createError, setCreateError] = useState('');
   const createIdemRef = useRef('');
@@ -1438,7 +1438,7 @@ export function HostApp() {
                                 className="hb-btn-secondary"
                                 whileHover={{ scale: 1.02 }}
                                 whileTap={{ scale: 0.97 }}
-                                onClick={() => setPreviewChallenge(active)}
+                                onClick={() => setPreview({ challenge: active })}
                               >
                                 <Play size={14} /> Preview disguise
                               </motion.button>
@@ -1514,7 +1514,7 @@ export function HostApp() {
                           {item.playable ? (
                             <button
                               type="button"
-                              className="hb-btn-primary"
+                              className="hb-btn-primary hb-lib-create"
                               style={{ flex: 1, padding: '9px 12px', fontSize: 13 }}
                               disabled={busy}
                               onClick={openCreateModal}
@@ -1533,11 +1533,13 @@ export function HostApp() {
                           )}
                           <button
                             type="button"
-                            className="hb-btn-secondary"
+                            className="hb-btn-secondary hb-lib-preview"
                             style={{ padding: '9px 12px', fontSize: 13 }}
-                            onClick={() => setPreviewChallenge(item)}
+                            onClick={() => setPreview({ challenge: item, startPlaying: item.playable })}
+                            aria-label={`View ${item.title} preview`}
+                            aria-haspopup="dialog"
                           >
-                            Preview
+                            View preview
                           </button>
                         </div>
                       </div>
@@ -2088,16 +2090,17 @@ export function HostApp() {
 
           <HintboxdFooter
             onNavigateTab={(nextTab) => goStudio(nextTab)}
-            onPreviewChallenge={setPreviewChallenge}
+            onPreviewChallenge={(challenge) => setPreview({ challenge })}
             onOpenPolicy={openPolicy}
           />
 
           <PreviewModal
-            challenge={previewChallenge}
-            onClose={() => setPreviewChallenge(null)}
+            challenge={preview?.challenge}
+            startPlaying={preview?.startPlaying}
+            onClose={() => setPreview(null)}
             actionLabel={busy ? 'Creating…' : 'Find a gift →'}
             onAction={() => {
-              setPreviewChallenge(null);
+              setPreview(null);
               openCreateModal();
             }}
           />

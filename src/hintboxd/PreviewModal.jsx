@@ -12,8 +12,9 @@ import { QUIZ_ART_MANIFEST } from '../lib/quiz-art-manifest.js';
 import { POSTER_MANIFEST } from '../lib/poster-manifest.js';
 import { ResponsiveImage } from '../components/ResponsiveImage.jsx';
 
-export function PreviewModal({ challenge, onClose, actionLabel, onAction }) {
-  const [playingLocal, setPlayingLocal] = useState(false);
+export function PreviewModal({ challenge, startPlaying = false, onClose, actionLabel, onAction }) {
+  const [playOverride, setPlayingLocal] = useState(null);
+  const playingLocal = playOverride ?? startPlaying;
   const [qIdx, setQIdx] = useState(0);
   const [cash, setCash] = useState(STARTING_CASH);
   const [aura, setAura] = useState(0);
@@ -21,7 +22,7 @@ export function PreviewModal({ challenge, onClose, actionLabel, onAction }) {
 
   useEffect(() => {
     if (!challenge) {
-      setPlayingLocal(false);
+      setPlayingLocal(null);
       setQIdx(0);
       setCash(STARTING_CASH);
       setAura(0);
@@ -54,7 +55,7 @@ export function PreviewModal({ challenge, onClose, actionLabel, onAction }) {
     <AnimatePresence>
       {challenge && (
         <motion.div
-          className="hb-modal-backdrop"
+          className="hb-modal-backdrop hb-preview-backdrop"
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
@@ -64,15 +65,14 @@ export function PreviewModal({ challenge, onClose, actionLabel, onAction }) {
           aria-label={`${challenge.title} preview`}
         >
           <motion.div
-            className="hb-modal"
-            style={{ maxWidth: playingLocal ? 640 : 560 }}
+            className={`hb-modal hb-disguise-preview${playingLocal ? ' is-playing' : ''}`}
             initial={{ opacity: 0, scale: 0.92, y: 24 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.94, y: 18 }}
             transition={{ type: 'spring', stiffness: 320, damping: 28 }}
             onClick={(e) => e.stopPropagation()}
           >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
+            <div className="hb-disguise-preview-header">
               <span className="hb-eyebrow" style={{ marginBottom: 0 }}>
                 <Sparkles size={13} /> {playingLocal ? 'LOCAL PREVIEW · ZERO INVITATIONS USED' : `DISGUISE PREVIEW · ${challenge.badge}`}
               </span>
@@ -94,7 +94,7 @@ export function PreviewModal({ challenge, onClose, actionLabel, onAction }) {
                       <span>Q {qIdx + 1} / {TOTAL_QUESTIONS}</span>
                       <span>{formatMoney(cash)} · {aura} aura</span>
                     </div>
-                    <h3 style={{ fontFamily: "'Playfair Display', serif", fontSize: 22, margin: '0 0 14px' }}>
+                    <h3 className="hb-disguise-preview-question">
                       {QUESTIONS[qIdx].prompt}
                     </h3>
                     <div className="hb-preview-grid">
@@ -119,7 +119,7 @@ export function PreviewModal({ challenge, onClose, actionLabel, onAction }) {
                         </button>
                       ))}
                     </div>
-                    <div style={{ marginTop: 14, display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+                    <div className="hb-disguise-preview-actions">
                       <button type="button" className="hb-btn-secondary" onClick={() => setPlayingLocal(false)}>
                         Back to summary
                       </button>
@@ -150,22 +150,17 @@ export function PreviewModal({ challenge, onClose, actionLabel, onAction }) {
               </div>
             ) : (
               <>
-                <div style={{ display: 'flex', gap: 18, alignItems: 'flex-start', flexWrap: 'wrap' }}>
-                  <ResponsiveImage
-                    src={challenge.poster}
-                    entry={POSTER_MANIFEST[challenge.poster]}
-                    alt={challenge.title}
-                    sizes="120px"
-                    loading="eager"
-                    style={{
-                      width: 118,
-                      aspectRatio: '2 / 3',
-                      objectFit: 'cover',
-                      borderRadius: 10,
-                      border: '1px solid rgba(244,201,119,0.35)',
-                    }}
-                  />
-                  <div style={{ flex: 1, minWidth: 200 }}>
+                <div className="hb-disguise-preview-summary">
+                  <div className="hb-disguise-preview-poster">
+                    <ResponsiveImage
+                      src={challenge.poster}
+                      entry={POSTER_MANIFEST[challenge.poster]}
+                      alt=""
+                      sizes="(max-width: 440px) 80px, 118px"
+                      loading="eager"
+                    />
+                  </div>
+                  <div>
                     <h2 style={{ fontFamily: "'Playfair Display', serif", margin: '0 0 6px', fontSize: 28 }}>
                       {challenge.title}
                     </h2>
@@ -177,7 +172,7 @@ export function PreviewModal({ challenge, onClose, actionLabel, onAction }) {
                 </div>
 
                 {challenge.uncovers && (
-                  <div style={{ marginTop: 18 }}>
+                  <div className="hb-disguise-preview-clues">
                     <div className="hb-eyebrow">
                       <Gift size={12} /> GIFT CLUES IT UNCOVERS FOR YOU
                     </div>
@@ -191,43 +186,34 @@ export function PreviewModal({ challenge, onClose, actionLabel, onAction }) {
                   </div>
                 )}
 
-                <div style={{ display: 'flex', gap: 10, marginTop: 22, flexWrap: 'wrap' }}>
-                  {challenge.playable ? (
-                    <>
-                      <motion.button
-                        type="button"
-                        className="hb-btn-primary"
-                        style={{ flex: 1 }}
-                        whileHover={{ scale: 1.02 }}
-                        whileTap={{ scale: 0.97 }}
-                        onClick={onAction}
-                      >
-                        {actionLabel}
-                      </motion.button>
-                      <button
-                        type="button"
-                        className="hb-btn-secondary"
-                        onClick={startLocalPreview}
-                      >
-                        <Play size={14} /> Try real quiz locally
-                      </button>
-                    </>
-                  ) : (
-                    <div
-                      style={{
-                        flex: 1,
-                        padding: '11px 14px',
-                        borderRadius: 10,
-                        background: 'rgba(253,246,234,0.06)',
-                        color: 'var(--hb-muted)',
-                        fontSize: 13,
-                        textAlign: 'center',
-                      }}
+                {!challenge.playable && challenge.samplePrompts?.length > 0 && (
+                  <div className="hb-disguise-preview-samples">
+                    <h3>Sample questions</h3>
+                    <ul>{challenge.samplePrompts.map((prompt) => <li key={prompt}>{prompt}</li>)}</ul>
+                  </div>
+                )}
+
+                {challenge.playable && (
+                  <div className="hb-disguise-preview-actions">
+                    <motion.button
+                      type="button"
+                      className="hb-btn-primary"
+                      style={{ flex: 1 }}
+                      whileHover={{ scale: 1.02 }}
+                      whileTap={{ scale: 0.97 }}
+                      onClick={onAction}
                     >
-                      Coming soon — use Broke Club today to uncover gift clues!
-                    </div>
-                  )}
-                </div>
+                      {actionLabel}
+                    </motion.button>
+                    <button
+                      type="button"
+                      className="hb-btn-secondary"
+                      onClick={startLocalPreview}
+                    >
+                      <Play size={14} /> Try real quiz locally
+                    </button>
+                  </div>
+                )}
               </>
             )}
           </motion.div>
