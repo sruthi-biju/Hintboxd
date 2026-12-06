@@ -100,7 +100,8 @@ export function CreateLinkModal({
         if (onSaveChallengerScore) {
           setSavingScore(true);
           try {
-            await onSaveChallengerScore(nextAnswers, preview.displayName);
+            const saved = await onSaveChallengerScore(nextAnswers, preview.displayName);
+            if (saved) setFreshAnswers(null);
           } finally {
             setSavingScore(false);
           }
@@ -111,7 +112,7 @@ export function CreateLinkModal({
 
   const handleSubmit = (e) => {
     e.preventDefault();
-    if (busy || !activeScore) return;
+    if (busy || savingScore || !activeScore) return;
     onConfirm({
       recipientName: recipientName.trim(),
       occasion: occasion.trim(),
@@ -267,7 +268,8 @@ export function CreateLinkModal({
                   <div className="hb-challenger-score-box">
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
                       <span className="hb-eyebrow" style={{ marginBottom: 0 }}>
-                        <Trophy size={12} /> YOUR CHALLENGER SCORE {savingScore ? '· SAVING…' : '· SAVED'}
+                        <Trophy size={12} /> YOUR CHALLENGER SCORE{' '}
+                        {savingScore ? '· SAVING…' : freshAnswers ? '· SAVES WHEN YOU CREATE THE LINK' : '· SAVED'}
                       </span>
                       <button
                         type="button"

@@ -41,7 +41,7 @@ const TUTORIAL_STEPS = [
     short: 'Share challenge',
     eyebrow: 'STEP 02 · SURPRISE PROTECTED',
     title: 'They see your score & try to beat it',
-    body: 'Opening your link takes them to QuizPop! — a bright, standalone visual quiz showing your verdict (“Alex got Overdraft Main Character! Find out yours”). Zero Hintboxd branding, no login needed for them, and no gift prompts.',
+    body: 'Opening your link takes them to QuizPop!, where they see your verdict and an invitation to beat your score. Your friend can start without signing in.',
     bullets: [
       'Feels 100% like a fun head-to-head friend challenge.',
       'No sign-in or typing for your recipient — just 15 quick image taps in ~2 minutes.',
@@ -49,7 +49,7 @@ const TUTORIAL_STEPS = [
     ],
     visualTag: 'WHAT THEY EXPERIENCE',
     visualLines: [
-      { label: 'Challenge card', value: '“Sruthi got Overdraft Main Character ($0 left)! Find out yours”', tone: 'rose' },
+      { label: 'Challenge card', value: '“Sruthi got Overdraft Main Character ($0 left)! Think you can beat them?”', tone: 'rose' },
       { label: 'Site look', value: 'Broke Club · QuizPop (bright visual quiz)', tone: 'gold' },
       { label: 'Surprise risk', value: 'Zero Hintboxd or gift references in player bundle', tone: 'mint' },
     ],
@@ -62,9 +62,9 @@ const TUTORIAL_STEPS = [
     title: 'Accept upfront — results sync on finish',
     body: 'Before playing, 18+ players see a clear challenge notice that their score and choices will be shared with you to compare results. The instant they finish, they see a You vs. Challenger comparison while their choices sync automatically to Hintboxd.',
     bullets: [
-      'No extra post-quiz confirmation gate to lose casual players.',
-      'Players can still tap Remove my answers right after finishing to withdraw their submission.',
-      'Under-18 or offline mode keeps runs strictly on their device with zero server transfer.',
+      'Players choose “I’m 18+ · Accept challenge & play” to share their choices automatically on finish.',
+      'Players can tap Remove my answers after finishing or after reloading the same tab.',
+      'Under-18 and private players can choose Play offline to keep their choices and score on their device.',
     ],
     visualTag: 'HEAD-TO-HEAD COMPARISON',
     visualLines: [

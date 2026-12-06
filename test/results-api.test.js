@@ -814,6 +814,9 @@ test('Challenger-plays-first: save_challenger_score replays server-side, persist
   ).json();
   assert.equal(resolved.available, true);
   assert.equal(resolved.challengerPreview.displayName, 'Sruthi');
+  assert.deepEqual(Object.keys(resolved.challengerPreview).sort(), [
+    'aura', 'cashFormatted', 'displayName', 'quizId', 'quizVersion', 'verdict',
+  ]);
   assert.equal(resolved.challengerPreview.verdict, 'Overdraft Main Character');
   assert.equal(resolved.hostMeta, undefined);
   assert.equal(resolved.email, undefined);
@@ -823,4 +826,38 @@ test('Challenger-plays-first: save_challenger_score replays server-side, persist
   const dev2 = await signInEmail(handler, 'challenger@example.com', undefined, { ip: '198.51.100.88' });
   assert.equal(dev2.user.challengerProfile.displayName, 'Sruthi');
   assert.equal(dev2.user.challengerProfile.verdict, 'Overdraft Main Character');
+
+  const post = (body, headers) => handler(makeRequest(body, { headers }));
+  const submission = {
+    action: 'send',
+    key: created.playerToken,
+    answers: V2_CHEAPEST_RUN,
+    idempotencyKey: 'challenge-finish-retry',
+    withdrawalToken: makeHostSecret(),
+  };
+  assert.equal((await post(submission)).status, 403);
+  submission.ageEligible = true;
+  // Simulate a committed submission whose acknowledgement never reached the player.
+  assert.equal((await post(submission)).status, 200);
+  assert.equal((await (await post(submission)).json()).idempotentReplay, true);
+
+  const headers = { Cookie: dev2.cookie, 'X-CSRF-Token': dev2.csrfToken };
+  const report = () => post({ action: 'read', invitationId: created.invitationId }, headers);
+  assert.equal((await (await report()).json()).status, 'submitted');
+  assert.equal((await post({
+    action: 'update_meta',
+    invitationId: created.invitationId,
+    hostMeta: { chosenGiftId: 'pick-1', shortlistIds: ['pick-1', 'pick-2', 'pick-3', 'pick-4'] },
+  }, headers)).status, 200);
+  assert.deepEqual((await (await report()).json()).hostMeta.shortlistIds, ['pick-1', 'pick-2', 'pick-3', 'pick-4']);
+
+  const withdrawal = { action: 'withdraw', key: submission.key, withdrawalToken: submission.withdrawalToken };
+  assert.equal((await post(withdrawal)).status, 200);
+  assert.equal((await post(withdrawal)).status, 200);
+  const withdrawn = await (await report()).json();
+  assert.equal(withdrawn.status, 'withdrawn');
+  assert.equal(withdrawn.answers, null);
+  assert.equal(withdrawn.hostMeta.chosenGiftId, null);
+  assert.equal(withdrawn.hostMeta.shortlistIds, null);
+  assert.deepEqual(withdrawn.challengerPreview, saved.challengerProfile);
 });

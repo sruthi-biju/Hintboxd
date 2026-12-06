@@ -84,6 +84,7 @@ export function saveHostLinkEntry(
     chosenGiftId: existing?.chosenGiftId || null,
     chosenGiftTitle: existing?.chosenGiftTitle || null,
     excludedGiftIds: Array.isArray(existing?.excludedGiftIds) ? existing.excludedGiftIds : [],
+    shortlistIds: Array.isArray(existing?.shortlistIds) ? existing.shortlistIds : null,
     excludedReasons: existing?.excludedReasons || {},
     revoked: Boolean(existing?.revoked),
     label: resolvedLabel,

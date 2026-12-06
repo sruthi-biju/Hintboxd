@@ -26,6 +26,7 @@ export function ShortlistReport({
   budgetMaxInr,
   chosenGiftId,
   excludedIds = [],
+  shortlistIds,
   onChangeBudget,
   onPickGift,
   onClearPick,
@@ -40,21 +41,10 @@ export function ShortlistReport({
   const evidence = useMemo(() => buildQuizEvidence(outcome), [outcome]);
   const maxPaise = budgetMaxInr !== null && budgetMaxInr !== undefined ? rupeesToPaise(budgetMaxInr) : null;
 
-  // Deterministic shortlist computed cleanly from current constraints
-  const [slotOverrides, setSlotOverrides] = useState(null);
-
-  // Reset slot overrides whenever budget or exclusions reset externally
-  const baseShortlist = useMemo(
-    () => recommendGifts(evidence, { currency: 'INR', maxPaise, excludedIds }),
-    [evidence, maxPaise, excludedIds],
+  const activeShortlist = useMemo(
+    () => recommendGifts(evidence, { currency: 'INR', maxPaise, excludedIds, shortlistIds }),
+    [evidence, maxPaise, excludedIds, shortlistIds],
   );
-
-  const activeShortlist =
-    slotOverrides &&
-    slotOverrides.budgetMaxInr === budgetMaxInr &&
-    slotOverrides.excludedCount === excludedIds.length
-      ? slotOverrides.result
-      : baseShortlist;
 
   const handleReplace = (slotIndex, reasonId) => {
     const currentPicks = activeShortlist.picks;
@@ -64,24 +54,17 @@ export function ShortlistReport({
       excludedIds,
     });
     setReplacingSlot(null);
-    setSlotOverrides({
-      budgetMaxInr,
-      excludedCount: next.constraints.excludedIds.length,
-      result: next,
-    });
     if (onReplaceGift && next.replacedId) {
-      onReplaceGift(next.replacedId, reasonId);
+      onReplaceGift(next.replacedId, reasonId, next.picks.map((pick) => pick.id));
     }
   };
 
   const handleBudgetClick = (nextMaxInr) => {
-    setSlotOverrides(null);
     setReplacingSlot(null);
     onChangeBudget(nextMaxInr);
   };
 
   const handleUndo = () => {
-    setSlotOverrides(null);
     setReplacingSlot(null);
     onUndoExclusions();
   };

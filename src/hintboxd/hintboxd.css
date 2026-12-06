@@ -2126,6 +2126,12 @@ body {
   }
 }
 
+@media (max-width: 640px) {
+  .hb-alt-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 .hb-alt-card {
   display: flex;
   flex-direction: column;
@@ -2248,9 +2254,6 @@ body {
     margin: 0 auto;
   }
 
-  .hb-alt-grid {
-    grid-template-columns: 1fr;
-  }
 }
 
 :focus-visible {

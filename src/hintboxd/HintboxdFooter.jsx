@@ -29,7 +29,7 @@ export function HintboxdFooter({ onNavigateTab, onPreviewChallenge, onOpenPolicy
           <div className="hb-footer-brand">
             <HintboxdLogo onClick={scrollTop} />
             <p className="hb-footer-desc">
-              Send a quick quiz. Get up to three gift ideas from the choices they share — without spoiling the surprise.
+              Send a quick quiz and get up to four gift ideas from the choices they share.
             </p>
             <div className="hb-footer-status">
               <span className="hb-status-dot" />

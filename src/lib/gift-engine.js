@@ -496,6 +496,15 @@ export function recommendGifts(
   const selected = [];
   const usedCategories = new Set();
 
+  // Restore the visible order after a single-slot replacement on another device.
+  for (const id of constraints.shortlistIds || []) {
+    if (selected.length >= MAX_RECOMMENDATIONS) break;
+    const candidate = scored.find((item) => item.id === id);
+    if (!candidate || selected.includes(candidate)) continue;
+    selected.push(candidate);
+    usedCategories.add(candidate.category);
+  }
+
   // Pass 1: pick highest-ranked item per distinct category (up to 4)
   for (const candidate of scored) {
     if (selected.length >= MAX_RECOMMENDATIONS) break;

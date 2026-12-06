@@ -59,6 +59,7 @@ export function sanitizeHostMeta(raw = {}, prev = {}) {
     excludedGiftIds = [...new Set(src.excludedGiftIds.filter((s) => typeof s === 'string' && s.trim()).map((s) => s.trim().slice(0, 64)))].slice(0, 30);
   }
 
+  const shortlistIds = src.shortlistIds === undefined ? base.shortlistIds : src.shortlistIds;
   let replacementReasons =
     base.replacementReasons && typeof base.replacementReasons === 'object'
       ? { ...base.replacementReasons }
@@ -79,6 +80,9 @@ export function sanitizeHostMeta(raw = {}, prev = {}) {
     budgetMaxInr,
     chosenGiftId,
     excludedGiftIds,
+    shortlistIds: Array.isArray(shortlistIds)
+      ? [...new Set(shortlistIds.filter((id) => typeof id === 'string' && id.length <= 64))].slice(0, 4)
+      : null,
     replacementReasons,
     updatedAt: new Date().toISOString(),
   };
@@ -264,8 +268,10 @@ export function buildWithdrawnRecord(existingRecord, { now = new Date() } = {}) 
     consentVersion: null,
     submitIdempotencyKey: null,
     requestDigest: null,
-    withdrawalDigest: null,
-    hostMeta: existingRecord?.hostMeta ? sanitizeHostMeta(existingRecord.hostMeta) : sanitizeHostMeta({}),
+    withdrawalDigest: decoded.withdrawalDigest,
+    hostMeta: sanitizeHostMeta({
+      chosenGiftId: null, excludedGiftIds: [], shortlistIds: null, replacementReasons: {},
+    }, decoded.hostMeta),
     challengerPreview: sanitizeChallengerPreview(existingRecord?.challengerPreview),
   };
 }

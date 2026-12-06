@@ -22,6 +22,7 @@ import {
   replayRun,
 } from '../lib/broke-club-v2.js';
 import {
+  generateHostSecret as generateWithdrawalToken,
   generateIdempotencyKey,
   isValidToken,
   postResults,
@@ -32,6 +33,19 @@ import { QUIZ_ART_MANIFEST } from '../lib/quiz-art-manifest.js';
 import { ResponsiveImage } from '../components/ResponsiveImage.jsx';
 
 const SESSION_TOKEN_KEY = 'qp_active_invite_token';
+
+function withdrawalReceipt(inviteToken, nextToken) {
+  if (!inviteToken) return '';
+  try {
+    const key = `qp_withdrawal_${inviteToken}`;
+    if (nextToken === '') window.sessionStorage.removeItem(key);
+    else if (nextToken) window.sessionStorage.setItem(key, nextToken);
+    const token = window.sessionStorage.getItem(key);
+    return isValidToken(token) ? token : '';
+  } catch {
+    return '';
+  }
+}
 
 function readInitialInviteToken() {
   if (typeof window === 'undefined') return { token: '', malformed: false };
@@ -177,12 +191,11 @@ export function QuizPopApp() {
   const [malformedToken, setMalformedToken] = useState(initialRef.current.malformed);
   const [inviteState, setInviteState] = useState(
     initialRef.current.token ? 'checking' : initialRef.current.malformed ? 'unavailable' : 'standalone',
-  ); // 'checking' | 'available' | 'unavailable' | 'standalone'
+  ); // 'checking' | 'available' | 'unavailable' | 'unreachable' | 'standalone'
   const [inviteExpiry, setInviteExpiry] = useState(null);
   const [challengerPreview, setChallengerPreview] = useState(null);
 
-  const [ageEligible, setAgeEligible] = useState(true);
-  const [playPrivately, setPlayPrivately] = useState(false);
+  const [acceptedChallenge, setAcceptedChallenge] = useState(false);
   const [showSharingDetails, setShowSharingDetails] = useState(false);
 
   const [screen, setScreen] = useState('intro'); // 'intro' | 'question' | 'verdict'
@@ -191,13 +204,15 @@ export function QuizPopApp() {
   const [index, setIndex] = useState(0);
   const [answers, setAnswers] = useState([]);
   const [lastDelta, setLastDelta] = useState(null);
+  const lastAnsweredRound = useRef(-1);
 
   // Automatic challenge delivery state (verdict always renders locally immediately)
   const [shareStatus, setShareStatus] = useState('idle'); // 'idle' | 'sending' | 'shared' | 'private' | 'uncertain' | 'unavailable' | 'withdrawn'
   const [shareError, setShareError] = useState('');
   const [submitIdemKey, setSubmitIdemKey] = useState('');
-  const [withdrawalToken, setWithdrawalToken] = useState('');
+  const [withdrawalToken, setWithdrawalToken] = useState(() => withdrawalReceipt(initialRef.current.token));
   const [withdrawing, setWithdrawing] = useState(false);
+  const deliveryBusy = shareStatus === 'sending' || withdrawing;
 
   // Resolve invite availability & public challenger preview on load (zero pre-play progress pings)
   useEffect(() => {
@@ -217,7 +232,7 @@ export function QuizPopApp() {
       })
       .catch(() => {
         if (cancelled) return;
-        setInviteState('available');
+        setInviteState('unreachable');
       });
     return () => {
       cancelled = true;
@@ -246,7 +261,7 @@ export function QuizPopApp() {
     setMalformedToken(false);
     setChallengerPreview(null);
     setInviteState('standalone');
-    setPlayPrivately(true);
+    setAcceptedChallenge(false);
     setScreen('intro');
     setCash(STARTING_CASH);
     setAura(0);
@@ -260,6 +275,11 @@ export function QuizPopApp() {
   };
 
   const resetLocalRun = () => {
+    if (deliveryBusy) return;
+    if (screen === 'verdict') {
+      startStandalonePractice();
+      return;
+    }
     setScreen('intro');
     setCash(STARTING_CASH);
     setAura(0);
@@ -267,20 +287,18 @@ export function QuizPopApp() {
     setAnswers([]);
     setLastDelta(null);
     setShareError('');
-    if (shareStatus === 'private' || shareStatus === 'shared' || shareStatus === 'withdrawn') {
-      // Replay after completing or playing privately stays strictly local
-      setInviteToken('');
-      setInviteState('standalone');
-      setPlayPrivately(true);
-    }
+    setAcceptedChallenge(false);
     setShareStatus('idle');
     setSubmitIdemKey('');
   };
 
-  const submitChallengeChoices = async (finalAnswers, idemKey) => {
-    if (!inviteToken) return;
-    const idem = idemKey || submitIdemKey || generateIdempotencyKey();
-    if (!submitIdemKey) setSubmitIdemKey(idem);
+  const submitChallengeChoices = async (finalAnswers) => {
+    if (!inviteToken || !acceptedChallenge || deliveryBusy) return;
+    const idem = submitIdemKey || generateIdempotencyKey();
+    const receipt = submitIdemKey ? withdrawalToken : generateWithdrawalToken();
+    setSubmitIdemKey(idem);
+    setWithdrawalToken(receipt);
+    withdrawalReceipt(inviteToken, receipt);
 
     setShareStatus('sending');
     setShareError('');
@@ -292,19 +310,22 @@ export function QuizPopApp() {
         answers: finalAnswers,
         idempotencyKey: idem,
         ageEligible: true,
+        withdrawalToken: receipt,
       });
-      if (res.withdrawalToken) {
-        setWithdrawalToken(res.withdrawalToken);
-      }
+      if (!res?.submitted) throw new Error('Could not confirm submission.');
       setInviteExpiry(res.expiresAt || inviteExpiry);
       setShareStatus('shared');
     } catch (err) {
       if (err.status === 409 || err.status === 404 || err.status === 410) {
+        withdrawalReceipt(inviteToken, '');
+        setWithdrawalToken('');
         setShareStatus('unavailable');
         setShareError('This challenge link was already used or expired. Your result stays on this device.');
       } else if (err.status === 403) {
+        withdrawalReceipt(inviteToken, '');
+        setWithdrawalToken('');
         setShareStatus('private');
-        setShareError('');
+        setShareError('Sharing was declined. Your choices stayed on this device.');
       } else {
         setShareStatus('uncertain');
         setShareError(
@@ -314,20 +335,23 @@ export function QuizPopApp() {
     }
   };
 
-  // Pure local gameplay — ZERO network pings while answering!
   const handleStartChallenge = () => {
-    setAgeEligible(true);
-    setPlayPrivately(false);
+    if (inviteState !== 'available') return;
+    lastAnsweredRound.current = -1;
+    setAcceptedChallenge(true);
     setScreen('question');
   };
 
   const handleStartOffline = () => {
-    setAgeEligible(false);
-    setPlayPrivately(true);
+    lastAnsweredRound.current = -1;
+    setAcceptedChallenge(false);
     setScreen('question');
   };
 
   const pickChoice = (choiceIndex) => {
+    // The previous card can still receive clicks while it animates out.
+    if (lastAnsweredRound.current === index) return;
+    lastAnsweredRound.current = index;
     const q = QUESTIONS[index];
     const opt = q.options[choiceIndex];
     const nextCash = cash - opt.cost;
@@ -344,10 +368,8 @@ export function QuizPopApp() {
     // Immediately show complete local verdict on finish — auto-send if player accepted 18+ challenge mode
     if (nextCash <= 0 || nextIndex >= TOTAL_QUESTIONS) {
       setScreen('verdict');
-      if (inviteToken && inviteState === 'available' && !playPrivately && ageEligible) {
-        const idem = generateIdempotencyKey();
-        setSubmitIdemKey(idem);
-        submitChallengeChoices(nextAnswers, idem);
+      if (acceptedChallenge) {
+        submitChallengeChoices(nextAnswers);
       } else {
         setShareStatus('private');
         setShareError('');
@@ -365,6 +387,7 @@ export function QuizPopApp() {
         key: inviteToken,
         withdrawalToken,
       });
+      withdrawalReceipt(inviteToken, '');
       setWithdrawalToken('');
       setShareStatus('withdrawn');
     } catch {
@@ -375,6 +398,12 @@ export function QuizPopApp() {
   };
 
   const outcome = screen === 'verdict' ? replayRun(answers) : null;
+  const removeAnswersButton = withdrawalToken && (
+    <button type="button" className="qp-inline-link" disabled={withdrawing} onClick={handleWithdraw}>
+      <Undo2 size={12} style={{ verticalAlign: 'middle', marginRight: 4 }} />
+      {withdrawing ? 'Removing…' : 'Remove my answers'}
+    </button>
+  );
 
   return (
     <MotionConfig reducedMotion="user">
@@ -388,6 +417,7 @@ export function QuizPopApp() {
               type="button"
               className="qp-brand"
               style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer' }}
+              disabled={deliveryBusy}
               onClick={resetLocalRun}
             >
               QuizPop!
@@ -402,6 +432,12 @@ export function QuizPopApp() {
         </header>
 
         <main className="qp-main" aria-live="polite">
+          {screen === 'intro' && (withdrawalToken || shareStatus === 'withdrawn') && (
+            <div className="qp-banner info">
+              {shareStatus === 'withdrawn' ? 'Your shared choices were removed.' : removeAnswersButton}
+              {shareError && <p role="alert">{shareError}</p>}
+            </div>
+          )}
           {screen === 'question' && (
             <AnimatedCashCounter
               cash={cash}
@@ -493,7 +529,7 @@ export function QuizPopApp() {
                     </span>
                     <p className="qp-challenger-headline">
                       <strong>{challengerPreview.displayName}</strong> got{' '}
-                      <em>{challengerPreview.verdict}</em> ({challengerPreview.cashFormatted} left)! Find out yours
+                      <em>{challengerPreview.verdict}</em> ({challengerPreview.cashFormatted} left · {challengerPreview.aura} aura)! Think you can beat them?
                     </p>
                   </div>
                 )}
@@ -513,7 +549,7 @@ export function QuizPopApp() {
                     <div className="qp-privacy-box">
                       <p style={{ margin: 0, fontSize: 13, lineHeight: 1.5 }}>
                         <strong>Challenge mode (18+):</strong> When you finish, your score and quiz choices will be shared with{' '}
-                        <strong>{challengerPreview?.displayName || 'the friend who challenged you'}</strong> so you can compare results. You can remove your answers anytime.{' '}
+                        <strong>{challengerPreview?.displayName || 'the friend who challenged you'}</strong> to compare scores and give them a summary of your interests. You can remove your shared answers from this tab.{' '}
                         <button
                           type="button"
                           className="qp-inline-link"
@@ -527,14 +563,16 @@ export function QuizPopApp() {
                     <motion.button
                       type="button"
                       className="qp-btn"
-                      disabled={inviteState === 'checking'}
+                      disabled={inviteState !== 'available' || withdrawing}
                       whileHover={{ scale: 1.025, y: -2 }}
                       whileTap={{ scale: 0.97, y: 2 }}
                       onClick={handleStartChallenge}
                     >
                       {inviteState === 'checking'
                         ? 'Loading challenge…'
-                        : 'I’m 18+ · Accept challenge & play'}{' '}
+                        : inviteState === 'unreachable'
+                          ? 'Challenge couldn’t load'
+                          : 'I’m 18+ · Accept challenge & play'}{' '}
                       <ArrowRight size={18} />
                     </motion.button>
 
@@ -542,7 +580,7 @@ export function QuizPopApp() {
                       <button
                         type="button"
                         className="qp-inline-link"
-                        disabled={inviteState === 'checking'}
+                        disabled={withdrawing}
                         onClick={handleStartOffline}
                       >
                         Under 18 or prefer to play privately? Play offline →
@@ -710,7 +748,7 @@ export function QuizPopApp() {
                 )}
 
                 {/* Automatic Challenge Sync Status + Discreet Withdrawal Control */}
-                {inviteToken && !playPrivately && ageEligible && (
+                {acceptedChallenge && (
                   <section className="qp-share-status-bar" aria-label="Challenge delivery status">
                     {shareStatus === 'sending' && (
                       <div className="qp-banner info">
@@ -724,17 +762,8 @@ export function QuizPopApp() {
                         <span className="qp-status-ok">
                           <Check size={14} /> Shared with {challengerPreview?.displayName || 'your challenger'}
                         </span>
-                        {withdrawalToken && (
-                          <button
-                            type="button"
-                            className="qp-inline-link"
-                            disabled={withdrawing}
-                            onClick={handleWithdraw}
-                          >
-                            <Undo2 size={12} style={{ verticalAlign: 'middle', marginRight: 4 }} />
-                            {withdrawing ? 'Removing…' : 'Remove my answers'}
-                          </button>
-                        )}
+                        {removeAnswersButton}
+                        {shareError && <p role="alert">{shareError}</p>}
                       </div>
                     )}
 
@@ -745,7 +774,7 @@ export function QuizPopApp() {
                           type="button"
                           className="qp-btn mint"
                           style={{ padding: '9px 14px', fontSize: 13.5 }}
-                          onClick={() => submitChallengeChoices(answers, submitIdemKey)}
+                          onClick={() => submitChallengeChoices(answers)}
                         >
                           <Send size={14} /> Retry sending
                         </button>
@@ -758,13 +787,13 @@ export function QuizPopApp() {
                       </div>
                     )}
 
-                    {shareStatus === 'unavailable' && shareError && (
+                    {(shareStatus === 'unavailable' || shareStatus === 'private') && shareError && (
                       <div className="qp-banner warn">{shareError}</div>
                     )}
                   </section>
                 )}
 
-                {(playPrivately || !ageEligible) && inviteToken && (
+                {!acceptedChallenge && inviteToken && (
                   <div className="qp-banner info">
                     <Lock size={14} style={{ verticalAlign: 'middle', marginRight: 6 }} />
                     Offline private mode active — your choices stayed strictly on this device.
@@ -789,6 +818,7 @@ export function QuizPopApp() {
                     whileHover={{ scale: 1.02 }}
                     whileTap={{ scale: 0.97 }}
                     onClick={resetLocalRun}
+                    disabled={deliveryBusy}
                   >
                     <RotateCcw size={16} /> Play again locally
                   </motion.button>
@@ -833,16 +863,16 @@ export function QuizPopApp() {
                 </div>
                 <ul style={{ margin: '0 0 14px', paddingLeft: 18, fontSize: 13.5, lineHeight: 1.6, color: 'var(--qp-ink)' }}>
                   <li>
-                    <strong>What is shared in 18+ Challenge Mode:</strong> only your 15 quiz option choices (no name, email, or account).
+                    <strong>What is shared in 18+ Challenge Mode:</strong> your quiz choices and the score calculated from them. QuizPop! does not ask for your name, email, or account.
                   </li>
                   <li>
                     <strong>Who receives it:</strong> {challengerPreview?.displayName || 'the person who sent you this link'} can view your choices and an interest summary to compare results and get personalised recommendations based on what you like.
                   </li>
                   <li>
-                    <strong>If you play offline or are under 18:</strong> nothing is transmitted to the server; your result stays strictly on this device.
+                    <strong>If you play offline or are under 18:</strong> your choices and score stay on this device. The page can still load quiz images and a public preview of the challenge.
                   </li>
                   <li>
-                    <strong>Retention & withdrawal:</strong> shared responses automatically expire 30 days after invitation creation ({formatExpiryDate(inviteExpiry)}). You can remove your shared answers immediately using <strong>Remove my answers</strong> after finishing.
+                    <strong>Retention & withdrawal:</strong> shared responses expire 30 days after invitation creation ({formatExpiryDate(inviteExpiry)}). Use <strong>Remove my answers</strong> after finishing or if you reload this tab.
                   </li>
                 </ul>
                 <button

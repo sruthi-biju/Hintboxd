@@ -800,6 +800,9 @@ export function createResultsHandler({
         if (!decoded.valid) {
           return reply({ error: 'corrupt_record', message: 'Stored challenge is unreadable.' }, 500);
         }
+        if (decoded.challengerPreview && body.ageEligible !== true) {
+          return reply({ error: 'consent_required', message: 'Accept the 18+ challenge before sharing choices.' }, 403);
+        }
         if (decoded.status === 'expired') {
           return reply({ error: 'expired', message: 'This challenge has expired.' }, 410);
         }
@@ -855,7 +858,12 @@ export function createResultsHandler({
           return reply({ error: outcome.code.toLowerCase(), message: outcome.message }, 400);
         }
 
-        const newWithdrawalToken = randomBytes(32).toString('hex');
+        if (withdrawalToken !== undefined && !isValidToken(withdrawalToken)) {
+          return reply({ error: 'invalid_withdrawal', message: 'Invalid withdrawal receipt.' }, 400);
+        }
+        // The current client generates and keeps its receipt before sending so a lost response
+        // cannot take away the player's ability to withdraw. Older clients still get a receipt.
+        const newWithdrawalToken = withdrawalToken || randomBytes(32).toString('hex');
         const withdrawalDigest = sha256Hex(newWithdrawalToken);
 
         const updated = buildSubmittedRecord(rawData, answers, {
@@ -915,12 +923,15 @@ export function createResultsHandler({
           return reply({ error: 'not_found', message: 'Submission not found or already removed.' }, 404);
         }
         const decoded = decodeStoredRecord(item.data, { now });
-        if (!decoded.valid || decoded.status !== 'submitted' || !decoded.withdrawalDigest) {
+        if (!decoded.valid || !['submitted', 'withdrawn'].includes(decoded.status) || !decoded.withdrawalDigest) {
           return reply({ error: 'unavailable', message: 'Submission is not available for withdrawal.' }, 409);
         }
         const providedDigest = sha256Hex(withdrawalToken);
         if (!safeEqualHex(providedDigest, decoded.withdrawalDigest)) {
           return reply({ error: 'forbidden', message: 'Invalid withdrawal receipt.' }, 403);
+        }
+        if (decoded.status === 'withdrawn') {
+          return reply({ ok: true, withdrawn: true, withdrawnAt: decoded.withdrawnAt });
         }
 
         const withdrawn = buildWithdrawnRecord(item.data, { now });
@@ -1073,8 +1084,10 @@ export function createResultsHandler({
           ...hostSession.account.data,
           challengerProfile,
         };
-        await db.setJSON(hostSession.account.key, updatedAcct);
-        hostSession.account.data = updatedAcct;
+        const write = await db.setJSON(hostSession.account.key, updatedAcct, { onlyIfMatch: hostSession.account.etag });
+        if (!write?.modified) {
+          return reply({ error: 'conflict', message: 'The account changed. Try saving the score again.' }, 409);
+        }
         return reply({ ok: true, challengerProfile });
       }
 
@@ -1140,42 +1153,36 @@ export function createResultsHandler({
         const initialMeta = sanitizeHostMeta(body.hostMeta || {});
 
         // Build verified public challengerPreview from either fresh answers or saved account score
-        let challengerPreview = null;
-        if (Array.isArray(body.challengerAnswers) && body.challengerAnswers.length > 0) {
+        const savedProfile = sanitizeChallengerPreview(hostSession.account.data.challengerProfile);
+        const matchesQuiz = savedProfile?.quizId === requestedQuizId && savedProfile.quizVersion === requestedQuizVersion;
+        const displayName = typeof body.challengerName === 'string' ? body.challengerName : savedProfile?.displayName;
+        let challengerPreview = matchesQuiz ? sanitizeChallengerPreview({ ...savedProfile, displayName }) : null;
+        if (body.challengerAnswers !== undefined) {
           const shape = validateAnswerShape(body.challengerAnswers);
-          if (shape.valid) {
-            const replayed = replayByVersion(requestedQuizId, requestedQuizVersion, body.challengerAnswers);
-            if (replayed.valid) {
-              challengerPreview = sanitizeChallengerPreview({
-                displayName: body.challengerName || hostSession.account.data.challengerProfile?.displayName || '',
-                verdict: replayed.verdict,
-                cashFormatted: replayed.cashFormatted,
-                aura: replayed.aura,
-                quizId: requestedQuizId,
-                quizVersion: requestedQuizVersion,
-              });
-              const updatedAcct = { ...hostSession.account.data, challengerProfile: challengerPreview };
-              await db.setJSON(hostSession.account.key, updatedAcct);
-              hostSession.account.data = updatedAcct;
-            }
+          if (!shape.valid) {
+            return reply({ error: shape.error, message: shape.message }, 400);
           }
-        } else if (hostSession.account.data.challengerProfile) {
+          const replayed = replayByVersion(requestedQuizId, requestedQuizVersion, body.challengerAnswers);
+          if (!replayed.valid) {
+            return reply({ error: replayed.code.toLowerCase(), message: replayed.message }, 400);
+          }
           challengerPreview = sanitizeChallengerPreview({
-            ...hostSession.account.data.challengerProfile,
-            displayName:
-              typeof body.challengerName === 'string' && body.challengerName.trim()
-                ? body.challengerName.trim()
-                : hostSession.account.data.challengerProfile.displayName,
+            displayName,
+            verdict: replayed.verdict,
+            cashFormatted: replayed.cashFormatted,
+            aura: replayed.aura,
+            quizId: requestedQuizId,
+            quizVersion: requestedQuizVersion,
           });
-          if (
-            typeof body.challengerName === 'string' &&
-            body.challengerName.trim() &&
-            body.challengerName.trim() !== hostSession.account.data.challengerProfile.displayName
-          ) {
-            const updatedAcct = { ...hostSession.account.data, challengerProfile: challengerPreview };
-            await db.setJSON(hostSession.account.key, updatedAcct);
-            hostSession.account.data = updatedAcct;
+        }
+        if (challengerPreview &&
+            (body.challengerAnswers !== undefined || challengerPreview.displayName !== savedProfile?.displayName)) {
+          const updatedAcct = { ...hostSession.account.data, challengerProfile: challengerPreview };
+          const write = await db.setJSON(hostSession.account.key, updatedAcct, { onlyIfMatch: hostSession.account.etag });
+          if (!write?.modified) {
+            return reply({ error: 'conflict', message: 'The account changed. Try creating the link again.' }, 409);
           }
+          hostSession.account.data = updatedAcct;
         }
 
         const record = createChallengeRecord({
@@ -1385,7 +1392,10 @@ export function createResultsHandler({
       if (action === 'update_meta') {
         const mergedMeta = sanitizeHostMeta(body.hostMeta || {}, rawData.hostMeta || {});
         const updatedRecord = { ...rawData, hostMeta: mergedMeta };
-        await db.setJSON(targetId, updatedRecord);
+        const write = await db.setJSON(targetId, updatedRecord, { onlyIfMatch: item.etag });
+        if (!write?.modified) {
+          return reply({ error: 'conflict', message: 'This report changed. Refresh and try again.' }, 409);
+        }
         return reply({
           ok: true,
           invitationId: targetId,

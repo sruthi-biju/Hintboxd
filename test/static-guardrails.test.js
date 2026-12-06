@@ -31,6 +31,7 @@ test('Hintboxd V1.1 giver flow communicates Find a gift, shortlist controls, and
   assert.match(policies, /Security Practices/);
   assert.match(policies, /Cookie (&amp;|&) Browser Storage Notice/);
   assert.match(hostApp, /Share quiz/);
+  assert.match(hostApp, /record\.challengerPreview\.verdict.*record\.challengerPreview\.cashFormatted/);
   assert.match(hostApp, /Copy link/);
   assert.match(hostApp, /Forget on this device/);
   assert.match(hostApp, /Delete report everywhere/);
@@ -67,6 +68,7 @@ test('QuizPop player route is independent, decoupled from verdict, has zero pre-
 
   assert.match(playHtml, /Broke Club · QuizPop/);
   assert.match(playApp, /Accept challenge & play/, 'Player intro must present upfront 18+ challenge acceptance');
+  assert.match(playApp, /Challenge mode \(18\+\).*When you finish, your score and quiz choices will be shared/);
   assert.match(playApp, /Play offline/, 'Player intro must offer offline play for under-18 or private users');
   assert.match(playApp, /Remove my answers/, 'Player must be able to remove shared answers after finishing');
   assert.match(playApp, /Download scorecard/, 'Player must have allowlisted scorecard download');

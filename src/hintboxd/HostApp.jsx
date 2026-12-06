@@ -187,6 +187,7 @@ export function HostApp() {
       budgetMaxInr: meta.budgetMaxInr ?? null,
       chosenGiftId: meta.chosenGiftId || null,
       excludedGiftIds: Array.isArray(meta.excludedGiftIds) ? meta.excludedGiftIds : [],
+      shortlistIds: meta.shortlistIds ?? null,
       excludedReasons: meta.replacementReasons || {},
       label: meta.recipientName || `Broke Club · ${item.createdAt ? new Date(item.createdAt).toLocaleDateString() : ''}`,
       serverSynced: true,
@@ -832,14 +833,16 @@ export function HostApp() {
     }
   };
 
-  const shareText = `${primaryQuiz.sharePrompt || '$10M and zero supervision. How long do you last?'}\n${playerUrl}`;
+  const sharePrompt = record?.challengerPreview
+    ? `I got ${record.challengerPreview.verdict} (${record.challengerPreview.cashFormatted} left) on Broke Club 😂 Think you can beat me?`
+    : primaryQuiz.sharePrompt || '$10M and zero supervision. How long do you last?';
 
   const handleNativeShare = async () => {
     if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
       try {
         await navigator.share({
           title: 'Broke Club · QuizPop',
-          text: primaryQuiz.sharePrompt || '$10M and zero supervision. How long do you last?',
+          text: sharePrompt,
           url: playerUrl,
         });
         setShareFeedback('Shared!');
@@ -849,7 +852,14 @@ export function HostApp() {
         if (err && err.name === 'AbortError') return;
       }
     }
-    await copyPlayer();
+    const inviteText = `${sharePrompt}\n${playerUrl}`;
+    const { copied } = await copyTextWithFallback(inviteText);
+    if (copied) {
+      setShareFeedback('Invite copied!');
+      setTimeout(() => setShareFeedback(''), 2500);
+    } else {
+      setPlayerFallback(inviteText);
+    }
   };
 
   const copyPlayer = async () => {
@@ -908,6 +918,7 @@ export function HostApp() {
                   budgetMaxInr: res.hostMeta.budgetMaxInr ?? null,
                   chosenGiftId: res.hostMeta.chosenGiftId || null,
                   excludedGiftIds: res.hostMeta.excludedGiftIds || [],
+                  shortlistIds: res.hostMeta.shortlistIds ?? null,
                   excludedReasons: res.hostMeta.replacementReasons || {},
                   label: res.hostMeta.recipientName || e.label,
                 }
@@ -1017,6 +1028,7 @@ export function HostApp() {
                 budgetMaxInr: record.hostMeta.budgetMaxInr ?? activeAccountEntry?.budgetMaxInr ?? null,
                 chosenGiftId: record.hostMeta.chosenGiftId ?? activeAccountEntry?.chosenGiftId ?? null,
                 excludedGiftIds: record.hostMeta.excludedGiftIds ?? activeAccountEntry?.excludedGiftIds ?? [],
+                shortlistIds: record.hostMeta.shortlistIds ?? null,
                 excludedReasons: record.hostMeta.replacementReasons ?? activeAccountEntry?.excludedReasons ?? {},
               }
             : {}),
@@ -1030,6 +1042,7 @@ export function HostApp() {
         ...(patch.budgetMaxInr !== undefined ? { budgetMaxInr: patch.budgetMaxInr } : {}),
         ...(patch.chosenGiftId !== undefined ? { chosenGiftId: patch.chosenGiftId } : {}),
         ...(patch.excludedGiftIds !== undefined ? { excludedGiftIds: patch.excludedGiftIds } : {}),
+        ...(patch.shortlistIds !== undefined ? { shortlistIds: patch.shortlistIds } : {}),
         ...(patch.excludedReasons !== undefined ? { replacementReasons: patch.excludedReasons } : {}),
       };
       setRecord((prev) =>
@@ -1202,13 +1215,14 @@ export function HostApp() {
         budgetMaxInr={budgetMaxInr}
         chosenGiftId={chosenGiftId}
         excludedIds={excludedIds}
+        shortlistIds={activeSavedEntry?.shortlistIds}
         fmtStepCash={fmtStepCash}
-        onChangeBudget={(nextBudget) => updateActiveReportPrefs({ budgetMaxInr: nextBudget })}
+        onChangeBudget={(nextBudget) => updateActiveReportPrefs({ budgetMaxInr: nextBudget, shortlistIds: null })}
         onPickGift={(gift) =>
           updateActiveReportPrefs({ chosenGiftId: gift.id, chosenGiftTitle: gift.title })
         }
         onClearPick={() => updateActiveReportPrefs({ chosenGiftId: null, chosenGiftTitle: null })}
-        onReplaceGift={(rejectedId, reasonId) => {
+        onReplaceGift={(rejectedId, reasonId, shortlistIds) => {
           const nextExcluded = Array.from(new Set([...excludedIds, rejectedId]));
           const nextReasons = {
             ...(activeSavedEntry?.excludedReasons || {}),
@@ -1217,10 +1231,11 @@ export function HostApp() {
           updateActiveReportPrefs({
             excludedGiftIds: nextExcluded,
             excludedReasons: nextReasons,
+            shortlistIds,
           });
         }}
         onUndoExclusions={() =>
-          updateActiveReportPrefs({ excludedGiftIds: [], excludedReasons: {} })
+          updateActiveReportPrefs({ excludedGiftIds: [], excludedReasons: {}, shortlistIds: null })
         }
         onFindAnother={openCreateModal}
       />
@@ -1995,7 +2010,7 @@ export function HostApp() {
                     </div>
                     <CopyFallbackBox text={playerFallback} />
                     <p style={{ margin: '10px 0 0', fontSize: 12, color: 'var(--hb-muted)' }}>
-                      Suggested text: <em>“{primaryQuiz.sharePrompt}”</em> (includes only the QuizPop! link).
+                      Suggested text <em>“{sharePrompt}”</em>
                     </p>
                   </div>
 

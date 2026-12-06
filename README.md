@@ -3,8 +3,8 @@
 Find the right gift without asking.
 
 Hintboxd pairs two intentionally **completely separate visual worlds** so the surprise never leaks:
-1. **Hintboxd (`/` and `/host/`):** A warm dark editorial gifting atelier where gift-givers sign in with email & password (`scrypt`-hashed natively on Netlify Blobs — zero external auth APIs required), create up to **3 active quiz links** at a time, sync all links and gift shortlists across any device, and review a mobile-first shortlist (1 strongest gift idea + up to 2 compact alternatives, INR price bands, single-slot **Replace**, **I'll pick this** + Undo, and a collapsed **Why these?** evidence drawer). Includes built-in **Privacy Policy, Terms of Service, Security Practices, and Cookie Notice** plus **Change password**, **Sign out all devices**, and **Delete my account & all links**.
-2. **QuizPop! (`/play.html` and `/play.html#<P>`):** A completely separate, bright, playful visual quiz experience (`Broke Club` — *$10M visual challenge*) with **zero Hintboxd branding, zero gift copy, and zero host code in its built bundle**. Players always see their complete personality result locally first, with equal-prominence **Share choices** vs **Keep private**, truthful upfront sharing disclosure, and post-share **Withdraw shared choices**.
+1. **Hintboxd (`/` and `/host/`):** A warm dark editorial gifting atelier where gift-givers sign in with email & password (`scrypt`-hashed natively on Netlify Blobs — zero external auth APIs required), create up to **3 active quiz links** at a time, sync all links and gift shortlists across any device, and review a mobile-first shortlist (1 strongest gift idea + up to 3 compact alternatives, INR price bands, single-slot **Replace**, **I'll pick this** + Undo, and a collapsed **Why these?** evidence drawer). Includes built-in **Privacy Policy, Terms of Service, Security Practices, and Cookie Notice** plus **Change password**, **Sign out all devices**, and **Delete my account & all links**.
+2. **QuizPop! (`/play.html` and `/play.html#<P>`):** The standalone Broke Club visual quiz shows the giver’s saved challenger score on new invitations. Players who accept the 18+ challenge upfront see a head-to-head result and share their choices automatically on finish. **Play offline** keeps choices and the result on the device. **Remove my answers** withdraws shared choices from the same tab, including after a reload.
 
 ## Routes
 
@@ -12,7 +12,7 @@ Hintboxd pairs two intentionally **completely separate visual worlds** so the su
 |---|---|---|
 | `/` | Dark **Hintboxd** Host Studio | Giver entry with **Find a gift**, preselected active `Broke Club` cover, local interactive quiz preview, **How it works**, **Quiz library**, and **My links**. Routes legacy `/#<hostSecret>` bookmarks to `/host/#<hostSecret>` without query params. |
 | `/host/` & `/host/#<hostSecret>` | Dark **Hintboxd** Host Studio | `noindex, nofollow`, `Cache-Control: private, no-store`. Uses `HttpOnly` guest sessions + CSRF protection, bounded waiting refresh (no unbounded polling), INR shortlist controls, `Revoke & replace link`, and separate `Forget on this device` vs `Delete report everywhere`. |
-| `/play.html` & `/play.html#<playerToken>` | Bright **QuizPop!** visual quiz | Independent player route. Cleans `#<playerToken>` from the address bar into `sessionStorage`, checks invite availability via allowlisted `resolve`, runs 100% locally until explicit opt-in **Share choices**, supports **Keep private**, **Withdraw shared choices**, offline retry with idempotency keys, and allowlisted PNG scorecard export. |
+| `/play.html` & `/play.html#<playerToken>` | Bright **QuizPop!** visual quiz | Cleans the token from the address bar into `sessionStorage`, fetches a public challenge preview, and runs the quiz locally. Accepted adult challenges submit at completion with an idempotency key and a withdrawal receipt. Private play skips submission. |
 | `POST /.netlify/functions/results` | Serverless API | Backed by `@netlify/blobs` (`rounds` store, strong consistency). Enforces 16 KiB stream cap, `HttpOnly` sessions + CSRF + Origin allowlist, shared rate limits (`429` + `Retry-After`), 30-day expiry, conditional writes (`onlyIfNew` / `onlyIfMatch`), and non-mutating legacy v1/v2 decoding. |
 
 ## Project Structure
@@ -31,7 +31,7 @@ Hintboxd pairs two intentionally **completely separate visual worlds** so the su
 - `public/posters/`, `public/quiz-art/`, `public/optimized/` — Source JPEGs + generated 320/640/960w AVIF/WebP and progressive JPEG fallbacks
 - `netlify/functions/results.mjs` — Hardened serverless API handler
 - `scripts/` — `optimize-images.mjs`, `load-test.mjs` (local disposable-store burst harness), `k6-staging.js` (staging burst test)
-- `test/` — Automated Node test suite (43 tests)
+- `test/` — Automated Node test suite
 - `docs/hintboxd-v1/` — V1.1 handoffs, `baseline.md`, and `IMPLEMENTATION-REPORT.md`
 
 ## Local Setup & Verification
@@ -42,7 +42,7 @@ Requirements: Node.js 20+ LTS and npm.
 npm install
 npm run optimize:images   # regenerate responsive AVIF/WebP variants if artwork changes
 npm run build
-npm test                  # 41 automated unit, API, integration, guardrail, and asset tests
+npm test                  # Automated unit, API, integration, guardrail, and asset tests
 npm run load-test         # local disposable-store synthetic concurrency & burst test
 ```
 

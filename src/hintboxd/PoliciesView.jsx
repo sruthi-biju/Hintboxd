@@ -76,7 +76,7 @@ export function PoliciesView({ activePolicy = 'privacy', onSelectPolicy, onBack 
                 <strong>Givers (signed-in account holders):</strong> Your email address, a salted cryptographic hash of your password (never stored in plaintext), account creation and last-login timestamps, policy acceptance timestamp, and the link details you save (optional recipient nickname, occasion, INR budget preference, chosen gift, and replaced/excluded gift IDs). <strong>Do not enter your recipient’s email, phone number, address, or sensitive personal information</strong> into the nickname or occasion fields.
               </li>
               <li>
-                <strong>Quiz players (recipients on QuizPop!):</strong> Players do not create an account and do not provide an email address. Before starting a challenge link, QuizPop! notifies players that in <strong>18+ Challenge Mode</strong> their quiz choices will be shared with the challenger upon completion to compare results, and offers an <strong>Under 18 / Play offline</strong> option that keeps everything strictly local with zero server transfer. Players who complete a challenge can immediately erase their shared choices using <strong>Remove my answers</strong>.
+                <strong>Quiz players on QuizPop!:</strong> Players do not need an account or email address. Players who select <strong>I’m 18+ · Accept challenge &amp; play</strong> agree to share their quiz choices and calculated score automatically with their challenger when they finish. The challenger can compare scores and see recommendations based on the choices. Players under 18 or who prefer private play can select <strong>Play offline</strong> to keep their choices and score on their device. QuizPop! can still fetch the public challenge preview and quiz images. Players can select <strong>Remove my answers</strong> after finishing or after reloading the same tab.
               </li>
               <li>
                 <strong>Technical &amp; abuse-prevention data:</strong> Short-lived hashed IP rate-limit counters and temporary failed-login lockout timestamps used solely to block automated spam and brute-force attacks. We do not log passwords, session tokens, quiz answers, or withdrawal secrets.
@@ -137,7 +137,7 @@ export function PoliciesView({ activePolicy = 'privacy', onSelectPolicy, onBack 
             <ul>
               <li>Use Hintboxd strictly for lawful, personal gift discovery with people you know.</li>
               <li>Do not harass recipients, spam links, bypass rate limits, scrape the service, or submit someone else’s contact details or sensitive personal data into link labels.</li>
-              <li>QuizPop! always informs players upfront that in 18+ challenge mode their score and choices are shared with the challenger to compare results, provides an offline play option for under-18 or private players, and allows immediate removal of shared answers.</li>
+              <li>Players aged 18 or older can accept a challenge up front and share their choices and score automatically on completion. Players can choose private play, and players under 18 must use that option. Players who shared can select <strong>Remove my answers</strong> in the same tab.</li>
             </ul>
 
             <h3>4. Gift recommendations disclaimer</h3>
@@ -205,7 +205,7 @@ export function PoliciesView({ activePolicy = 'privacy', onSelectPolicy, onBack 
             <h3>2. Local &amp; session browser storage</h3>
             <ul>
               <li><strong>Hintboxd (<code>localStorage</code>):</strong> Stores minor UI dismissal preferences (such as dismissed notification banners) and preserves legacy pre-login host bookmarks if present. Your account links and gift shortlist details are synced securely on our server so they work across devices.</li>
-              <li><strong>QuizPop! (<code>sessionStorage</code>):</strong> Temporarily holds the active invite token during your quiz tab session so the address bar stays clean on reload, and clears automatically when the tab closes.</li>
+              <li><strong>QuizPop! (<code>sessionStorage</code>):</strong> Keeps the active invitation token out of the address bar and holds the withdrawal receipt so you can remove shared answers after reloading the same tab.</li>
             </ul>
 
             <h3>3. No advertising or tracking cookies</h3>

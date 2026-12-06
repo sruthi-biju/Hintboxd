@@ -146,12 +146,13 @@ test('02 test case: hard INR budget cap strictly filters upper estimate and neve
 });
 
 test('02 test case: single-slot replacement replaces ONLY that slot and preserves exclusions & undo', () => {
-  const answersV2 = [0, 1, 0, 0, 0, 2, 1, 2, 2, 1, 0, 2, 0, 2, 0];
+  const answersV2 = [0, 0, 3, 1, 3, 2, 2, 1, 0, 3, 2, 3, 0, 3, 3];
   const outcome = replayV2(answersV2);
   const evidence = buildQuizEvidence(outcome);
   const initial = recommendGifts(evidence, { maxPaise: rupeesToPaise(2500) });
   assert.equal(initial.picks.length, 4);
   assert.equal(initial.alternatives.length, 3);
+  assert.equal(new Set(initial.picks.map((pick) => pick.category)).size, 4);
 
   const originalSlot0 = initial.picks[0].id;
   const originalSlot2 = initial.picks[2].id;
@@ -167,6 +168,17 @@ test('02 test case: single-slot replacement replaces ONLY that slot and preserve
   assert.equal(replaced.picks[3].id, originalSlot3, 'Slot 3 must stay unchanged');
   assert.notEqual(replaced.picks[1]?.id, initial.picks[1].id, 'Slot 1 must change');
   assert.ok(replaced.constraints.excludedIds.includes(initial.picks[1].id));
+  const fourthSlot = replaceGiftSlot(evidence, initial.picks, 3, {
+    maxPaise: rupeesToPaise(2500),
+  });
+  assert.deepEqual(fourthSlot.picks.slice(0, 3), initial.picks.slice(0, 3));
+  assert.notEqual(fourthSlot.picks[3]?.id, initial.picks[3].id);
+
+  const restored = recommendGifts(evidence, {
+    ...replaced.constraints,
+    shortlistIds: replaced.picks.map((pick) => pick.id),
+  });
+  assert.deepEqual(restored.picks, replaced.picks);
 
   // Excluding ALL eligible picks returns all_excluded cleanly without raising budget
   const allIds = GIFT_CATALOGUE.map((g) => g.id);
