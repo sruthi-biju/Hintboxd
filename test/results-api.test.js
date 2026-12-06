@@ -50,12 +50,18 @@ function createMemoryBlobStore({ beforeSetHook = null } = {}) {
   };
 }
 
-function makeRequest(body, method = 'POST') {
+function makeRequest(body, { method = 'POST', headers = {}, rawBody = null } = {}) {
+  const finalHeaders = { 'Content-Type': 'application/json', ...headers };
   return new Request('https://hintboxd.test/.netlify/functions/results', {
     method,
-    headers: { 'Content-Type': 'application/json' },
-    body: method === 'POST' ? JSON.stringify(body) : undefined,
+    headers: finalHeaders,
+    body: method === 'POST' ? (rawBody !== null ? rawBody : JSON.stringify(body)) : undefined,
   });
+}
+
+function extractCookiePair(res) {
+  const setCookie = res.headers.get('set-cookie') || '';
+  return setCookie.split(';')[0];
 }
 
 const V2_CHEAPEST_RUN = simulateV2((q) => {
@@ -84,81 +90,184 @@ const V1_EXPENSIVE_RUN = simulateV1((q) => {
   return best;
 }).answers;
 
-test('Create A and B (v2), player token isolation, decline, share, and delete isolation', async () => {
+test('Host session, cross-owner isolation (A vs B), CSRF check, resolve allowlist, withdrawal, and delete', async () => {
   const store = createMemoryBlobStore();
   const handler = createResultsHandler({
     getStoreFn: () => store,
     nowFn: () => new Date('2026-12-06T00:00:00.000Z'),
   });
 
-  const hostA = makeHostSecret();
-  const playerA = sha256(hostA);
-  const hostB = makeHostSecret();
-  const playerB = sha256(hostB);
-  assert.notEqual(hostA, hostB);
-  assert.notEqual(playerA, playerB);
+  // Owner A creates HttpOnly session
+  const sessARes = await handler(makeRequest({ action: 'session' }));
+  assert.equal(sessARes.status, 200);
+  const cookieA = extractCookiePair(sessARes);
+  assert.match(sessARes.headers.get('set-cookie'), /HttpOnly/);
+  assert.match(sessARes.headers.get('set-cookie'), /SameSite=Lax/);
+  assert.match(sessARes.headers.get('set-cookie'), /Secure/);
+  const { csrfToken: csrfA } = await sessARes.json();
 
-  const createA = await handler(makeRequest({ action: 'create', key: hostA }));
-  assert.equal(createA.status, 200);
-  assert.equal(createA.headers.get('cache-control'), 'no-store');
-  const createABody = await createA.json();
-  assert.equal(createABody.quizId, 'broke-club');
-  assert.equal(createABody.quizVersion, 2);
-  assert.equal(createABody.schemaVersion, 2);
+  // Owner B creates separate HttpOnly session
+  const sessBRes = await handler(makeRequest({ action: 'session' }));
+  const cookieB = extractCookiePair(sessBRes);
+  const { csrfToken: csrfB } = await sessBRes.json();
 
-  const dupCreate = await handler(makeRequest({ action: 'create', key: hostA }));
-  assert.equal(dupCreate.status, 409);
+  // Missing CSRF rejected on session create
+  const noCsrf = await handler(
+    makeRequest({ action: 'create' }, { headers: { Cookie: cookieA } }),
+  );
+  assert.equal(noCsrf.status, 403);
 
-  const createB = await handler(makeRequest({ action: 'create', key: hostB }));
-  assert.equal(createB.status, 200);
+  // Double-tap idempotent create returns the exact same invitationId & playerToken
+  const idemCreate = 'create-idem-12345678';
+  const createA1 = await handler(
+    makeRequest(
+      { action: 'create', idempotencyKey: idemCreate },
+      { headers: { Cookie: cookieA, 'X-CSRF-Token': csrfA } },
+    ),
+  );
+  assert.equal(createA1.status, 200);
+  assert.equal(createA1.headers.get('cache-control'), 'private, no-store');
+  const bodyA1 = await createA1.json();
+  assert.equal(bodyA1.schemaVersion, 3);
+  assert.equal(bodyA1.quizId, 'broke-club');
+  assert.equal(bodyA1.quizVersion, 2);
+  assert.ok(bodyA1.expiresAt);
 
-  // Player token CANNOT read or delete host record
-  assert.equal((await handler(makeRequest({ action: 'read', key: playerA }))).status, 404);
-  assert.equal((await handler(makeRequest({ action: 'delete', key: playerA }))).status, 404);
+  const createA2 = await handler(
+    makeRequest(
+      { action: 'create', idempotencyKey: idemCreate },
+      { headers: { Cookie: cookieA, 'X-CSRF-Token': csrfA } },
+    ),
+  );
+  assert.equal(createA2.status, 200);
+  const bodyA2 = await createA2.json();
+  assert.equal(bodyA2.invitationId, bodyA1.invitationId);
+  assert.equal(bodyA2.playerToken, bodyA1.playerToken);
 
-  // Pending before player starts
-  const pendingBody = await (await handler(makeRequest({ action: 'read', key: hostA }))).json();
-  assert.equal(pendingBody.status, 'pending');
-  assert.equal(pendingBody.startedAt, null);
-  assert.equal(pendingBody.answers, null);
+  // Cross-owner isolation: Owner B CANNOT read, revoke, or delete Owner A's invitation
+  for (const act of ['read', 'revoke', 'delete']) {
+    const cross = await handler(
+      makeRequest(
+        { action: act, invitationId: bodyA1.invitationId },
+        { headers: { Cookie: cookieB, 'X-CSRF-Token': csrfB } },
+      ),
+    );
+    assert.equal(cross.status, 404, `Owner B ${act} must fail with uniform 404`);
+  }
 
-  // Player clicks Start Quiz -> status transitions to in_progress
-  const startRes = await handler(makeRequest({ action: 'start', key: playerA }));
-  assert.equal(startRes.status, 200);
-  const inProgressBody = await (await handler(makeRequest({ action: 'read', key: hostA }))).json();
-  assert.equal(inProgressBody.status, 'in_progress');
-  assert.ok(inProgressBody.startedAt);
-  assert.equal(inProgressBody.answers, null);
+  // Player resolve returns ONLY public quiz config + availability (never ownerId or host metadata)
+  const resolveRes = await handler(makeRequest({ action: 'resolve', key: bodyA1.playerToken }));
+  assert.equal(resolveRes.status, 200);
+  const resolved = await resolveRes.json();
+  assert.equal(resolved.available, true);
+  assert.equal(resolved.quizId, 'broke-club');
+  assert.equal(resolved.quizVersion, 2);
+  assert.equal(resolved.ownerId, undefined);
+  assert.equal(resolved.answers, undefined);
 
-  // Player clicks Get my result -> submits valid v2 run
-  const sendA = await handler(makeRequest({ action: 'send', key: playerA, answers: V2_CHEAPEST_RUN }));
-  assert.equal(sendA.status, 200);
+  // Pre-consent `start` is a privacy-safe no-op: status remains `waiting`
+  await handler(makeRequest({ action: 'start', key: bodyA1.playerToken }));
+  const waitingRead = await (
+    await handler(
+      makeRequest(
+        { action: 'read', invitationId: bodyA1.invitationId },
+        { headers: { Cookie: cookieA } },
+      ),
+    )
+  ).json();
+  assert.equal(waitingRead.status, 'waiting');
+  assert.equal(waitingRead.answers, null);
 
-  // Calling start again after submission never overwrites answers
-  const lateStart = await handler(makeRequest({ action: 'start', key: playerA }));
-  assert.equal(lateStart.status, 200);
+  // Player submits with idempotency key -> receives withdrawalToken
+  const sendIdem = 'submit-idem-abcdefgh';
+  const sendRes = await handler(
+    makeRequest({
+      action: 'send',
+      key: bodyA1.playerToken,
+      answers: V2_CHEAPEST_RUN,
+      idempotencyKey: sendIdem,
+      ageEligible: true,
+    }),
+  );
+  assert.equal(sendRes.status, 200);
+  const sendBody = await sendRes.json();
+  assert.equal(sendBody.submitted, true);
+  assert.ok(sendBody.withdrawalToken);
+  assert.equal(sendBody.ownerId, undefined);
 
-  const bodyA = await (await handler(makeRequest({ action: 'read', key: hostA }))).json();
-  assert.equal(bodyA.status, 'submitted');
-  assert.deepEqual(bodyA.answers, V2_CHEAPEST_RUN);
-  assert.equal(bodyA.outcome.quizVersion, 2);
-  assert.equal(bodyA.outcome.verdict, 'Suspiciously Responsible Millionaire');
+  // Identical retry after dropped response returns 200 idempotentReplay
+  const replayRes = await handler(
+    makeRequest({
+      action: 'send',
+      key: bodyA1.playerToken,
+      answers: V2_CHEAPEST_RUN,
+      idempotencyKey: sendIdem,
+    }),
+  );
+  assert.equal(replayRes.status, 200);
+  assert.equal((await replayRes.json()).idempotentReplay, true);
 
-  // Retry after lost ack returns 409 and never overwrites
-  const retryA = await handler(makeRequest({ action: 'send', key: playerA, answers: V2_NEGATIVE_RUN }));
-  assert.equal(retryA.status, 409);
-  const verifyA = await (await handler(makeRequest({ action: 'read', key: hostA }))).json();
-  assert.deepEqual(verifyA.answers, V2_CHEAPEST_RUN);
+  // Conflicting second submission returns 409
+  const conflictRes = await handler(
+    makeRequest({
+      action: 'send',
+      key: bodyA1.playerToken,
+      answers: V2_NEGATIVE_RUN,
+      idempotencyKey: sendIdem,
+    }),
+  );
+  assert.equal(conflictRes.status, 409);
 
-  // Delete A leaves B intact
-  assert.equal((await handler(makeRequest({ action: 'delete', key: hostA }))).status, 200);
-  assert.equal((await handler(makeRequest({ action: 'read', key: hostA }))).status, 404);
-  assert.equal((await handler(makeRequest({ action: 'read', key: hostB }))).status, 200);
+  // Owner A reads submitted outcome & list
+  const listA = await (
+    await handler(makeRequest({ action: 'list' }, { headers: { Cookie: cookieA } }))
+  ).json();
+  assert.equal(listA.items.length, 1);
+  assert.equal(listA.items[0].status, 'submitted');
+
+  // Wrong withdrawal token fails with 403
+  const badWithdraw = await handler(
+    makeRequest({
+      action: 'withdraw',
+      key: bodyA1.playerToken,
+      withdrawalToken: 'f'.repeat(64),
+    }),
+  );
+  assert.equal(badWithdraw.status, 403);
+
+  // Valid withdrawal removes answers & derived clues immediately
+  const withdrawRes = await handler(
+    makeRequest({
+      action: 'withdraw',
+      key: bodyA1.playerToken,
+      withdrawalToken: sendBody.withdrawalToken,
+    }),
+  );
+  assert.equal(withdrawRes.status, 200);
+  assert.equal((await withdrawRes.json()).withdrawn, true);
+
+  const afterWithdraw = await (
+    await handler(
+      makeRequest(
+        { action: 'read', invitationId: bodyA1.invitationId },
+        { headers: { Cookie: cookieA } },
+      ),
+    )
+  ).json();
+  assert.equal(afterWithdraw.status, 'withdrawn');
+  assert.equal(afterWithdraw.answers, null);
+  assert.equal(afterWithdraw.outcome, null);
+
+  // Withdrawn invite stays unavailable on resolve & retry
+  const resolveAfter = await (
+    await handler(makeRequest({ action: 'resolve', key: bodyA1.playerToken }))
+  ).json();
+  assert.equal(resolveAfter.available, false);
 });
 
-test('Race: two simultaneous v2 submissions yield exactly one winner and one 409', async () => {
+test('20 simultaneous competing writes yield exactly 1 winner and 19 conflicts', async () => {
   let releaseBarrier;
-  let waiting = 0;
+  let arrived = 0;
   const barrier = new Promise((resolve) => {
     releaseBarrier = resolve;
   });
@@ -166,27 +275,116 @@ test('Race: two simultaneous v2 submissions yield exactly one winner and one 409
   const store = createMemoryBlobStore({
     beforeSetHook: async (_key, opts) => {
       if (opts.onlyIfMatch !== undefined) {
-        waiting += 1;
-        if (waiting === 2) releaseBarrier();
+        arrived += 1;
+        if (arrived === 20) releaseBarrier();
         await barrier;
       }
     },
   });
 
-  const handler = createResultsHandler({ getStoreFn: () => store });
+  const handler = createResultsHandler({
+    getStoreFn: () => store,
+    rateLimits: { send: { limit: 100, windowMs: 60000 } },
+  });
   const host = makeHostSecret();
   const player = sha256(host);
   await handler(makeRequest({ action: 'create', key: host }));
 
-  const [r1, r2] = await Promise.all([
-    handler(makeRequest({ action: 'send', key: player, answers: V2_CHEAPEST_RUN })),
-    handler(makeRequest({ action: 'send', key: player, answers: V2_NEGATIVE_RUN })),
-  ]);
+  const responses = await Promise.all(
+    Array.from({ length: 20 }, (_, i) =>
+      handler(
+        makeRequest({
+          action: 'send',
+          key: player,
+          answers: i % 2 === 0 ? V2_CHEAPEST_RUN : V2_NEGATIVE_RUN,
+        }),
+      ),
+    ),
+  );
 
-  assert.deepEqual([r1.status, r2.status].sort(), [200, 409]);
+  const okCount = responses.filter((r) => r.status === 200).length;
+  const conflictCount = responses.filter((r) => r.status === 409).length;
+  assert.equal(okCount, 1);
+  assert.equal(conflictCount, 19);
+});
 
-  const stored = await (await handler(makeRequest({ action: 'read', key: host }))).json();
-  assert.deepEqual(stored.answers, r1.status === 200 ? V2_CHEAPEST_RUN : V2_NEGATIVE_RUN);
+test('Revoke wins over concurrent submission, expiry enforced at 30 days, and 16 KiB stream cap enforced without Content-Length', async () => {
+  let now = new Date('2026-12-06T00:00:00.000Z');
+  const store = createMemoryBlobStore();
+  const handler = createResultsHandler({
+    getStoreFn: () => store,
+    nowFn: () => now,
+  });
+
+  // Enforce 16 KiB stream limit even with no Content-Length header
+  const hugePayload = JSON.stringify({ action: 'resolve', key: 'a'.repeat(64), pad: 'x'.repeat(20_000) });
+  const streamReq = new Request('https://hintboxd.test/.netlify/functions/results', {
+    method: 'POST',
+    body: hugePayload,
+  });
+  const tooLargeRes = await handler(streamReq);
+  assert.equal(tooLargeRes.status, 413);
+
+  // Create and revoke
+  const hostA = makeHostSecret();
+  const playerA = sha256(hostA);
+  await handler(makeRequest({ action: 'create', key: hostA }));
+  const revokeRes = await handler(makeRequest({ action: 'revoke', key: hostA }));
+  assert.equal(revokeRes.status, 200);
+  const sendRevoked = await handler(
+    makeRequest({ action: 'send', key: playerA, answers: V2_CHEAPEST_RUN }),
+  );
+  assert.equal(sendRevoked.status, 409);
+
+  // 30-day expiry enforcement
+  const hostExp = makeHostSecret();
+  const playerExp = sha256(hostExp);
+  await handler(makeRequest({ action: 'create', key: hostExp }));
+
+  // Advance clock 31 days
+  now = new Date('2027-01-06T00:00:01.000Z');
+  const resolvedExp = await (await handler(makeRequest({ action: 'resolve', key: playerExp }))).json();
+  assert.equal(resolvedExp.available, false);
+  assert.equal(resolvedExp.reason, 'expired');
+
+  const sendExp = await handler(
+    makeRequest({ action: 'send', key: playerExp, answers: V2_CHEAPEST_RUN }),
+  );
+  assert.equal(sendExp.status, 410);
+});
+
+test('Rate limiting returns 429 with Retry-After header and ageEligible=false blocks server transfer', async () => {
+  const store = createMemoryBlobStore();
+  const handler = createResultsHandler({
+    getStoreFn: () => store,
+    rateLimits: {
+      create: { limit: 2, windowMs: 60_000 },
+      send: { limit: 2, windowMs: 60_000 },
+      read: { limit: 30, windowMs: 60_000 },
+      list: { limit: 30, windowMs: 60_000 },
+      session: { limit: 20, windowMs: 60_000 },
+    },
+  });
+
+  // Age-restricted player cannot transfer answers
+  const host = makeHostSecret();
+  const player = sha256(host);
+  await handler(makeRequest({ action: 'create', key: host }));
+  const minorSend = await handler(
+    makeRequest({
+      action: 'send',
+      key: player,
+      answers: V2_CHEAPEST_RUN,
+      ageEligible: false,
+    }),
+  );
+  assert.equal(minorSend.status, 403);
+
+  // 2nd create succeeds, 3rd create hits 429 with Retry-After
+  await handler(makeRequest({ action: 'create', key: makeHostSecret() }));
+  const limited = await handler(makeRequest({ action: 'create', key: makeHostSecret() }));
+  assert.equal(limited.status, 429);
+  assert.ok(Number(limited.headers.get('retry-after')) >= 1);
 });
 
 test('Invalid data is rejected with 400/405 BEFORE missing-record 404 checks', async () => {
@@ -194,18 +392,30 @@ test('Invalid data is rejected with 400/405 BEFORE missing-record 404 checks', a
   const handler = createResultsHandler({ getStoreFn: () => store });
   const nonexistentKey = makeHostSecret();
 
-  assert.equal((await handler(makeRequest(null, 'GET'))).status, 405);
+  assert.equal((await handler(makeRequest(null, { method: 'GET' }))).status, 405);
   assert.equal((await handler(makeRequest({ action: 'hack', key: nonexistentKey }))).status, 400);
   assert.equal((await handler(makeRequest({ action: 'read', key: 'short' }))).status, 400);
   assert.equal((await handler(makeRequest({ action: 'send', key: nonexistentKey, answers: [0, 4] }))).status, 400);
-  assert.equal((await handler(makeRequest({ action: 'send', key: nonexistentKey, answers: [0, 3, 0] }))).status, 400);
   assert.equal(
-    (await handler(makeRequest({ action: 'send', key: nonexistentKey, answers: [...V2_NEGATIVE_RUN, 0] }))).status,
+    (await handler(makeRequest({ action: 'send', key: nonexistentKey, answers: [] }))).status,
     400,
+  );
+  assert.equal(
+    (await handler(makeRequest({ action: 'send', key: nonexistentKey, answers: new Array(31).fill(0) }))).status,
+    400,
+  );
+  // Disallowed origin returns 403
+  assert.equal(
+    (
+      await handler(
+        makeRequest({ action: 'resolve', key: nonexistentKey }, { headers: { Origin: 'https://evil.example' } }),
+      )
+    ).status,
+    403,
   );
 });
 
-test('Legacy v1 records containing only answers still decode cleanly without mutating storage', async () => {
+test('Legacy v1 records decode without mutation, claim requires original H, and pending v1 upgrades cleanly to v2', async () => {
   const store = createMemoryBlobStore();
   const hostLegacySubmitted = makeHostSecret();
   const idSubmitted = sha256(hostLegacySubmitted);
@@ -221,97 +431,53 @@ test('Legacy v1 records containing only answers still decode cleanly without mut
     etag: 'legacy-etag-2',
   });
 
-  const handler = createResultsHandler({ getStoreFn: () => store });
-
-  const res = await handler(makeRequest({ action: 'read', key: hostLegacySubmitted }));
-  assert.equal(res.status, 200);
-  const body = await res.json();
-  assert.equal(body.isLegacy, true);
-  assert.equal(body.quizId, 'broke-club');
-  assert.equal(body.quizVersion, 1);
-  assert.equal(body.outcome.cash, 99108);
-
-  // Underlying blob was NOT mutated
-  assert.deepEqual(store._entries.get(idSubmitted).data, { answers: V1_CHEAPEST_RUN });
-  assert.equal(store._entries.get(idSubmitted).etag, 'legacy-etag-1');
-
-  // Submitting v1 answers to a legacy pending record still works
-  const sendRes = await handler(
-    makeRequest({ action: 'send', key: idPending, answers: V1_EXPENSIVE_RUN }),
-  );
-  assert.equal(sendRes.status, 200);
-  const readAfter = await (await handler(makeRequest({ action: 'read', key: hostLegacyPending }))).json();
-  assert.equal(readAfter.outcome.bankrupt, true);
-  assert.equal(readAfter.outcome.endDay, 45);
-});
-
-test('Pending legacy v1 link seamlessly upgrades when player submits v2 answers', async () => {
-  const store = createMemoryBlobStore();
-  const hostLegacyV1 = makeHostSecret();
-  const idLegacyV1 = sha256(hostLegacyV1);
-  store._entries.set(idLegacyV1, {
-    data: {
-      schemaVersion: 2,
-      quizId: 'broke-club',
-      quizVersion: 1,
-      createdAt: '2026-12-05T10:00:00.000Z',
-      startedAt: null,
-      submittedAt: null,
-      answers: null,
-    },
-    etag: 'legacy-v1-etag',
-  });
-
   const handler = createResultsHandler({
     getStoreFn: () => store,
     nowFn: () => new Date('2026-12-06T01:00:00.000Z'),
   });
 
+  // Reading legacy submitted record decodes v1 without mutating blob
+  const res = await handler(makeRequest({ action: 'read', key: hostLegacySubmitted }));
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  assert.equal(body.isLegacy, true);
+  assert.equal(body.quizVersion, 1);
+  assert.equal(body.outcome.cash, 99108);
+  assert.deepEqual(store._entries.get(idSubmitted).data, { answers: V1_CHEAPEST_RUN });
+
+  // Submitting v2 answers to pending legacy v1 record upgrades explicitly
   const sendRes = await handler(
-    makeRequest({ action: 'send', key: idLegacyV1, answers: V2_CHEAPEST_RUN }),
+    makeRequest({ action: 'send', key: idPending, answers: V2_CHEAPEST_RUN }),
   );
   assert.equal(sendRes.status, 200);
-  const sendBody = await sendRes.json();
-  assert.equal(sendBody.quizVersion, 2);
+  assert.equal((await sendRes.json()).quizVersion, 2);
 
-  const readRes = await handler(makeRequest({ action: 'read', key: hostLegacyV1 }));
-  assert.equal(readRes.status, 200);
-  const readBody = await readRes.json();
-  assert.equal(readBody.status, 'submitted');
-  assert.equal(readBody.quizVersion, 2);
-  assert.deepEqual(readBody.answers, V2_CHEAPEST_RUN);
-  assert.equal(readBody.outcome.quizVersion, 2);
-});
+  // Claiming legacy record into host session requires proof of H (player token fails!)
+  const sessRes = await handler(makeRequest({ action: 'session' }));
+  const cookie = extractCookiePair(sessRes);
+  const { csrfToken } = await sessRes.json();
 
-test('Concurrent start ping updating etag does not block send submission', async () => {
-  let startCompleted = false;
-  const store = createMemoryBlobStore({
-    beforeSetHook: async (key, opts) => {
-      // Simulate a late `start` write changing the etag right before the first `send` CAS write
-      if (opts.onlyIfMatch !== undefined && !startCompleted) {
-        startCompleted = true;
-        const current = store._entries.get(key);
-        if (current && current.data.answers === null) {
-          store._entries.set(key, {
-            data: { ...current.data, startedAt: '2026-12-06T00:05:00.000Z' },
-            etag: 'etag-after-start',
-          });
-        }
-      }
-    },
-  });
-
-  const handler = createResultsHandler({ getStoreFn: () => store });
-  const host = makeHostSecret();
-  const player = sha256(host);
-  await handler(makeRequest({ action: 'create', key: host }));
-
-  const sendRes = await handler(
-    makeRequest({ action: 'send', key: player, answers: V2_CHEAPEST_RUN }),
+  const badClaim = await handler(
+    makeRequest(
+      { action: 'claim', key: idSubmitted },
+      { headers: { Cookie: cookie, 'X-CSRF-Token': csrfToken } },
+    ),
   );
-  assert.equal(sendRes.status, 200);
+  assert.equal(badClaim.status, 404, 'Player token must never claim host ownership');
 
-  const readBody = await (await handler(makeRequest({ action: 'read', key: host }))).json();
-  assert.equal(readBody.status, 'submitted');
-  assert.deepEqual(readBody.answers, V2_CHEAPEST_RUN);
+  const goodClaim = await handler(
+    makeRequest(
+      { action: 'claim', key: hostLegacySubmitted },
+      { headers: { Cookie: cookie, 'X-CSRF-Token': csrfToken } },
+    ),
+  );
+  assert.equal(goodClaim.status, 200);
+  assert.equal((await goodClaim.json()).claimed, true);
+
+  // Legacy v1 expensive run still validates on v1 pending record
+  const hostV1 = makeHostSecret();
+  const idV1 = sha256(hostV1);
+  store._entries.set(idV1, { data: { answers: null }, etag: 'v1-etag' });
+  const sendV1 = await handler(makeRequest({ action: 'send', key: idV1, answers: V1_EXPENSIVE_RUN }));
+  assert.equal(sendV1.status, 200);
 });

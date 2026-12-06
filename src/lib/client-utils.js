@@ -1,4 +1,4 @@
-// Shared browser utilities (crypto helpers, API calls, clipboard fallback, safe DOM helpers).
+// Shared browser utilities (crypto helpers, API calls, CSRF/session support, clipboard fallback).
 
 export const TOKEN_REGEX = /^[a-f0-9]{64}$/;
 
@@ -16,21 +16,37 @@ export function generateHostSecret() {
   return bytesToHex(bytes);
 }
 
+export function generateIdempotencyKey() {
+  const bytes = new Uint8Array(16);
+  crypto.getRandomValues(bytes);
+  return bytesToHex(bytes);
+}
+
 export async function derivePlayerToken(hostSecret) {
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(hostSecret));
   return bytesToHex(digest);
 }
 
-export async function postResults(payload) {
+export async function postResults(payload, { csrfToken = null, signal = undefined } = {}) {
+  const headers = { 'Content-Type': 'application/json' };
+  if (csrfToken) {
+    headers['X-CSRF-Token'] = csrfToken;
+  }
+
   let response;
   try {
     response = await fetch('/.netlify/functions/results', {
       method: 'POST',
+      credentials: 'same-origin',
       cache: 'no-store',
-      headers: { 'Content-Type': 'application/json' },
+      headers,
       body: JSON.stringify(payload),
+      signal,
     });
   } catch (networkErr) {
+    if (networkErr && networkErr.name === 'AbortError') {
+      throw networkErr;
+    }
     const err = new Error('Network error. Check your connection and try again.');
     err.code = 'NETWORK_ERROR';
     err.status = 0;
@@ -52,12 +68,17 @@ export async function postResults(payload) {
           ? 'Challenge not found or deleted.'
           : response.status === 409
             ? 'Already submitted.'
-            : response.status === 400
-              ? 'Invalid request.'
-              : 'Server unavailable. Please try again.'),
+            : response.status === 410
+              ? 'This challenge has expired.'
+              : response.status === 429
+                ? 'Too many requests. Please wait a moment.'
+                : response.status === 400
+                  ? 'Invalid request.'
+                  : 'Server unavailable. Please try again.'),
     );
     err.status = response.status;
     err.code = (body && body.error) || `HTTP_${response.status}`;
+    err.retryAfter = response.headers?.get?.('retry-after') || null;
     err.body = body;
     throw err;
   }
@@ -112,26 +133,4 @@ export async function copyTextWithFallback(text, fallbackContainer = null) {
   }
 
   return { copied: false, method: 'manual' };
-}
-
-export function el(tag, attrs = {}, children = []) {
-  const node = document.createElement(tag);
-  for (const [k, v] of Object.entries(attrs)) {
-    if (v === undefined || v === null || v === false) continue;
-    if (k === 'className') node.className = v;
-    else if (k === 'textContent') node.textContent = v;
-    else if (k.startsWith('on') && typeof v === 'function') {
-      node.addEventListener(k.slice(2).toLowerCase(), v);
-    } else if (v === true) {
-      node.setAttribute(k, '');
-    } else {
-      node.setAttribute(k, String(v));
-    }
-  }
-  const list = Array.isArray(children) ? children : [children];
-  for (const child of list) {
-    if (child === undefined || child === null || child === false) continue;
-    node.append(typeof child === 'string' ? document.createTextNode(child) : child);
-  }
-  return node;
 }

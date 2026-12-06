@@ -123,7 +123,7 @@ test('HTTP integration: built dist/ routes, poster assets, and end-to-end API fl
 
     assert.equal((await post({ action: 'create', key: hostKey })).status, 200);
     const pending = await (await post({ action: 'read', key: hostKey })).json();
-    assert.equal(pending.status, 'pending');
+    assert.equal(pending.status, 'waiting');
 
     assert.equal((await post({ action: 'send', key: playerKey, answers })).status, 200);
     const submitted = await (await post({ action: 'read', key: hostKey })).json();
