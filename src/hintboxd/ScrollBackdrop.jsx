@@ -1,5 +1,7 @@
 import React from 'react';
 import { motion, useScroll, useSpring, useTransform } from 'framer-motion';
+import { POSTER_MANIFEST } from '../lib/poster-manifest.js';
+import { ResponsiveImage } from '../components/ResponsiveImage.jsx';
 
 export function ScrollBackdrop() {
   const { scrollYProgress } = useScroll();
@@ -31,9 +33,18 @@ export function ScrollBackdrop() {
             y: bgY,
             scale: bgScale,
             opacity: bgOpacity,
-            backgroundImage: "url('/posters/gift-atelier-bg.jpg')",
           }}
-        />
+        >
+          <ResponsiveImage
+            src="/posters/gift-atelier-bg.jpg"
+            entry={POSTER_MANIFEST['/posters/gift-atelier-bg.jpg']}
+            alt=""
+            ariaHidden
+            sizes="100vw"
+            loading="lazy"
+            style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+          />
+        </motion.div>
         <motion.div className="hb-backdrop-orb" style={{ y: orbY }} />
         <motion.div className="hb-backdrop-veil" style={{ opacity: veilOpacity }} />
       </div>

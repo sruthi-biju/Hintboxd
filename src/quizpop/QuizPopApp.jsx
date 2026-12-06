@@ -28,6 +28,8 @@ import {
 } from '../lib/client-utils.js';
 import { AnimatedCashCounter } from './AnimatedCashCounter.jsx';
 import { ConfettiBurst } from './ConfettiBurst.jsx';
+import { QUIZ_ART_MANIFEST } from '../lib/quiz-art-manifest.js';
+import { ResponsiveImage } from '../components/ResponsiveImage.jsx';
 
 const SESSION_TOKEN_KEY = 'qp_active_invite_token';
 
@@ -228,7 +230,7 @@ export function QuizPopApp() {
     for (const opt of nextQ.options) {
       const img = new Image();
       img.decoding = 'async';
-      img.src = opt.image;
+      img.src = QUIZ_ART_MANIFEST[opt.image]?.pre || opt.image;
     }
   }, [screen, index]);
 
@@ -463,11 +465,14 @@ export function QuizPopApp() {
                 </div>
 
                 <div className="qp-intro-hero-img">
-                  <img
+                  <ResponsiveImage
                     src="/quiz-art/verdict-supervised.jpg"
+                    entry={QUIZ_ART_MANIFEST['/quiz-art/verdict-supervised.jpg']}
                     alt="Broke Club visual challenge"
+                    sizes="(max-width: 640px) 92vw, 620px"
                     width="640"
                     height="360"
+                    loading="eager"
                     fetchPriority="high"
                   />
                 </div>
@@ -571,13 +576,15 @@ export function QuizPopApp() {
                       onClick={() => pickChoice(opt.index)}
                     >
                       <div className="qp-choice-media">
-                        <img
+                        <ResponsiveImage
                           src={opt.image}
+                          entry={QUIZ_ART_MANIFEST[opt.image]}
                           alt={opt.text}
+                          sizes="(max-width: 640px) 46vw, 310px"
                           width="320"
                           height="200"
                           loading="eager"
-                          decoding="async"
+                          fetchPriority="high"
                         />
                         <span
                           className={`qp-price-sticker overlay ${
@@ -617,12 +624,16 @@ export function QuizPopApp() {
                   animate={{ opacity: 1, scale: 1 }}
                   transition={{ delay: 0.1, duration: 0.4 }}
                 >
-                  <img
+                  <ResponsiveImage
                     src={outcome.verdictImage}
+                    entry={QUIZ_ART_MANIFEST[outcome.verdictImage]}
                     alt={outcome.verdict}
                     className="qp-verdict-img"
+                    sizes="(max-width: 640px) 92vw, 620px"
                     width="640"
                     height="360"
+                    loading="eager"
+                    fetchPriority="high"
                   />
                   <div className="qp-verdict-pills">
                     <span className={`qp-chip ${outcome.cash <= 0 ? 'danger' : ''}`}>

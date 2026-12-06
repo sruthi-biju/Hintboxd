@@ -28,6 +28,8 @@ import {
   getChallengeById,
 } from '../lib/challenges-catalog.js';
 import { analyzeSubmission } from '../lib/host-analysis.js';
+import { POSTER_MANIFEST } from '../lib/poster-manifest.js';
+import { ResponsiveImage } from '../components/ResponsiveImage.jsx';
 import { decodeStoredRecord, isValidInvitationId, isValidToken } from '../lib/record-codec.js';
 import {
   copyTextWithFallback,
@@ -947,11 +949,14 @@ export function HostApp() {
 
                   <div className="hb-single-cover-card">
                     <div className="hb-single-cover-art">
-                      <img
+                      <ResponsiveImage
                         src={primaryQuiz.poster}
+                        entry={POSTER_MANIFEST[primaryQuiz.poster]}
                         alt={`${primaryQuiz.title} cover poster`}
+                        sizes="(max-width: 640px) 78vw, 320px"
                         width="320"
                         height="480"
+                        loading="eager"
                         fetchPriority="high"
                       />
                     </div>
@@ -1040,7 +1045,15 @@ export function HostApp() {
                       transition={{ delay: idx * 0.05 }}
                       whileHover={{ y: -5 }}
                     >
-                      <img src={item.poster} alt={item.title} loading="lazy" width="320" height="480" />
+                      <ResponsiveImage
+                        src={item.poster}
+                        entry={POSTER_MANIFEST[item.poster]}
+                        alt={item.title}
+                        sizes="(max-width: 640px) 84vw, 320px"
+                        loading="lazy"
+                        width="320"
+                        height="480"
+                      />
                       <div className="hb-lib-body">
                         <span className="hb-eyebrow">{item.badge}</span>
                         <h3 style={{ margin: 0, fontFamily: "'Playfair Display', serif", fontSize: 22 }}>

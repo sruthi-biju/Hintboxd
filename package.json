@@ -7,6 +7,8 @@
     "dev": "vite",
     "dev:netlify": "npx netlify-cli dev",
     "build": "vite build",
+    "optimize:images": "node scripts/optimize-images.mjs",
+    "load-test": "node scripts/load-test.mjs",
     "preview": "vite preview",
     "test": "node --test test/*.test.js"
   },
@@ -19,6 +21,7 @@
   },
   "devDependencies": {
     "@vitejs/plugin-react": "^6.3.1",
+    "sharp": "^0.35.6",
     "vite": "^8.4.1"
   }
 }

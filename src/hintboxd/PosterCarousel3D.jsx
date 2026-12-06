@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { POSTER_MANIFEST } from '../lib/poster-manifest.js';
+import { ResponsiveImage } from '../components/ResponsiveImage.jsx';
 
 export function PosterCarousel3D({ items, activeIndex, onChange }) {
   const [viewportWidth, setViewportWidth] = useState(
@@ -113,7 +115,15 @@ export function PosterCarousel3D({ items, activeIndex, onChange }) {
               }
             }}
           >
-            <img className="hb-poster-img" src={item.poster} alt={`${item.title} cover poster`} />
+            <ResponsiveImage
+              className="hb-poster-img"
+              src={item.poster}
+              entry={POSTER_MANIFEST[item.poster]}
+              alt={`${item.title} cover poster`}
+              sizes="(max-width: 640px) 72vw, 320px"
+              loading={isActive ? 'eager' : 'lazy'}
+              fetchPriority={isActive ? 'high' : undefined}
+            />
             <div className={`hb-poster-ribbon ${item.playable ? 'live' : ''}`}>
               <span>{item.playable ? '● READY' : 'LOCKED'}</span>
               <span>{item.badge}</span>

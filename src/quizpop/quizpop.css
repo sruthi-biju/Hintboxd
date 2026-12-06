@@ -37,6 +37,10 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+picture {
+  display: contents;
+}
+
 /* Scalloped Candy-Pop Top Masthead */
 .qp-masthead {
   position: relative;

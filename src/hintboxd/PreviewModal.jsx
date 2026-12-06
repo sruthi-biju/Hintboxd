@@ -8,6 +8,9 @@ import {
   formatMoney,
   replayRun,
 } from '../lib/broke-club-v2.js';
+import { QUIZ_ART_MANIFEST } from '../lib/quiz-art-manifest.js';
+import { POSTER_MANIFEST } from '../lib/poster-manifest.js';
+import { ResponsiveImage } from '../components/ResponsiveImage.jsx';
 
 export function PreviewModal({ challenge, onClose, actionLabel, onAction }) {
   const [playingLocal, setPlayingLocal] = useState(false);
@@ -102,7 +105,13 @@ export function PreviewModal({ challenge, onClose, actionLabel, onAction }) {
                           className="hb-preview-opt"
                           onClick={() => handlePreviewPick(opt)}
                         >
-                          <img src={opt.image} alt={opt.text} loading="lazy" />
+                          <ResponsiveImage
+                            src={opt.image}
+                            entry={QUIZ_ART_MANIFEST[opt.image]}
+                            alt={opt.text}
+                            sizes="(max-width: 640px) 44vw, 280px"
+                            loading="eager"
+                          />
                           <div className="hb-preview-opt-body">
                             <span>{opt.text}</span>
                             <small>{opt.cost === 0 ? 'FREE' : formatMoney(opt.cost)}</small>
@@ -142,9 +151,12 @@ export function PreviewModal({ challenge, onClose, actionLabel, onAction }) {
             ) : (
               <>
                 <div style={{ display: 'flex', gap: 18, alignItems: 'flex-start', flexWrap: 'wrap' }}>
-                  <img
+                  <ResponsiveImage
                     src={challenge.poster}
+                    entry={POSTER_MANIFEST[challenge.poster]}
                     alt={challenge.title}
+                    sizes="120px"
+                    loading="eager"
                     style={{
                       width: 118,
                       aspectRatio: '2 / 3',

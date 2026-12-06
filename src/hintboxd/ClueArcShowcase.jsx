@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { ArrowRight, Gift } from 'lucide-react';
+import { QUIZ_ART_MANIFEST } from '../lib/quiz-art-manifest.js';
+import { ResponsiveImage } from '../components/ResponsiveImage.jsx';
 
 const DECODER_EXAMPLES = [
   {
@@ -133,7 +135,14 @@ export function ClueArcShowcase({ onTryCreate }) {
                 onClick={() => setSelectedIdx(idx)}
                 aria-label={`Inspect clue: ${scene.label}`}
               >
-                <img src={scene.image} alt="" aria-hidden="true" />
+                <ResponsiveImage
+                  src={scene.image}
+                  entry={QUIZ_ART_MANIFEST[scene.image]}
+                  alt=""
+                  ariaHidden
+                  sizes="(max-width: 640px) 110px, 160px"
+                  loading="lazy"
+                />
                 <div className="hb-arc-tile-scrim" aria-hidden="true" />
                 <span className="hb-arc-tile-label">{scene.label}</span>
               </motion.button>
