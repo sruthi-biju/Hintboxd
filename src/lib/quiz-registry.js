@@ -1,5 +1,5 @@
 // Allowlisted immutable quiz & version registry.
-// Contains ONLY public gameplay metadata and replay dispatch — ZERO host/gift copy.
+// Contains ONLY public gameplay metadata and replay dispatch.
 
 import {
   QUIZ_ID as BC_V1_ID,

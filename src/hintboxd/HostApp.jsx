@@ -10,55 +10,78 @@ import {
   Gift,
   KeyRound,
   Pencil,
+  Play,
   RefreshCw,
+  Share2,
   ShieldAlert,
   Sparkles,
   Trash2,
   User,
+  XCircle,
 } from 'lucide-react';
+import { formatMoney as formatMoneyV1 } from '../lib/broke-club-v1.js';
+import { formatMoney as formatMoneyV2 } from '../lib/broke-club-v2.js';
 import {
-  STARTING_CASH as V1_STARTING_CASH,
-  TOTAL_QUESTIONS as V1_TOTAL_QUESTIONS,
-  formatMoney as formatMoneyV1,
-} from '../lib/broke-club-v1.js';
-import {
-  STARTING_CASH as V2_STARTING_CASH,
-  TOTAL_QUESTIONS as V2_TOTAL_QUESTIONS,
-  formatMoney as formatMoneyV2,
-} from '../lib/broke-club-v2.js';
-import { CHALLENGES, DEFAULT_CHALLENGE_INDEX } from '../lib/challenges-catalog.js';
+  CHALLENGES,
+  DEFAULT_QUIZ_ID,
+  getActiveChallenges,
+  getChallengeById,
+} from '../lib/challenges-catalog.js';
 import { analyzeSubmission } from '../lib/host-analysis.js';
-import { decodeStoredRecord } from '../lib/record-codec.js';
+import { decodeStoredRecord, isValidInvitationId, isValidToken } from '../lib/record-codec.js';
 import {
   copyTextWithFallback,
   derivePlayerToken,
-  generateHostSecret,
-  isValidToken,
+  generateIdempotencyKey,
   postResults,
 } from '../lib/client-utils.js';
 import {
   dismissInsightNotification,
   getDismissedInsightSecrets,
-  getSavedHostLinkBySecret,
+  getSavedHostLinkById,
   getSavedHostLinks,
   removeSavedHostLink,
   saveHostLinkEntry,
+  updateHostLinkMetadata,
   updateHostLinkRecipient,
 } from '../lib/host-storage.js';
 import { HintboxdLogo } from './HintboxdLogo.jsx';
 import { ScrollBackdrop } from './ScrollBackdrop.jsx';
 import { GiftHero } from './GiftHero.jsx';
 import { HowItWorksTutorial } from './HowItWorksTutorial.jsx';
-import { PosterCarousel3D } from './PosterCarousel3D.jsx';
 import { ClueArcShowcase } from './ClueArcShowcase.jsx';
 import { HintboxdFooter } from './HintboxdFooter.jsx';
 import { PreviewModal } from './PreviewModal.jsx';
 import { CreateLinkModal } from './CreateLinkModal.jsx';
 import { InsightsNotification } from './InsightsNotification.jsx';
+import { ShortlistReport } from './ShortlistReport.jsx';
 
 function formatTime(date) {
   if (!date) return '';
   return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+}
+
+function formatExpiryShort(iso) {
+  if (!iso) return '30-day link';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '30-day link';
+  return `Expires ${d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}`;
+}
+
+function parseRouteHash(rawHash) {
+  const clean = (rawHash || '').replace(/^#/, '').trim();
+  if (!clean) return { mode: 'none', id: '' };
+  if (clean.startsWith('inv:')) {
+    const invId = clean.slice(4).toLowerCase();
+    return isValidInvitationId(invId)
+      ? { mode: 'session', id: invId }
+      : { mode: 'invalid', id: clean };
+  }
+  const lowered = clean.toLowerCase();
+  if (isValidToken(lowered)) {
+    return { mode: 'legacy', id: lowered };
+  }
+  return { mode: 'invalid', id: clean };
 }
 
 function CopyFallbackBox({ text }) {
@@ -79,136 +102,35 @@ function CopyFallbackBox({ text }) {
   );
 }
 
-function ClueCard({ clue, isIsolated = false, index = 0 }) {
-  const strengthPct = Math.min(100, Math.round((clue.score / 9) * 100));
-  return (
-    <motion.div
-      className="hb-clue-card"
-      initial={{ opacity: 0, y: 18 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.35, delay: index * 0.06 }}
-    >
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-        <div>
-          <span className={`hb-pill ${isIsolated ? 'caution' : 'free'}`}>
-            {clue.confidenceLabel || (isIsolated ? 'EMERGING HINT' : 'STRONG MATCH')}
-          </span>
-          <span className="hb-pill">
-            {clue.evidenceCount} CLUE{clue.evidenceCount === 1 ? '' : 'S'} · {clue.distinctContexts} CONTEXT{clue.distinctContexts === 1 ? '' : 'S'}
-          </span>
-        </div>
-        <span style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: 11, color: 'var(--hb-gold)' }}>
-          SIGNAL {clue.score}
-        </span>
-      </div>
-
-      <h3 style={{ fontFamily: "'Playfair Display', serif", fontSize: 23, margin: '10px 0 6px' }}>
-        {clue.name}
-      </h3>
-      <p style={{ margin: '0 0 10px', color: 'var(--hb-cream)', fontSize: 14 }}>{clue.whyItFits}</p>
-
-      {!isIsolated && (
-        <div className="hb-meter-track" aria-hidden="true" style={{ marginBottom: 14 }}>
-          <motion.div
-            className="hb-meter-fill teal"
-            initial={{ width: 0 }}
-            animate={{ width: `${strengthPct}%` }}
-            transition={{ duration: 0.7, ease: 'easeOut', delay: 0.1 + index * 0.06 }}
-          />
-        </div>
-      )}
-
-      {/* Tiered Beginner Gift Blueprints */}
-      {clue.tiers && (
-        <div className="hb-tier-grid">
-          <div className="hb-tier-box">
-            <span className="hb-tier-label">Small & easy win</span>
-            <p>{clue.tiers.small}</p>
-          </div>
-          <div className="hb-tier-box">
-            <span className="hb-tier-label">Everyday upgrade</span>
-            <p>{clue.tiers.medium}</p>
-          </div>
-          <div className="hb-tier-box">
-            <span className="hb-tier-label">Statement / big gift</span>
-            <p>{clue.tiers.statement}</p>
-          </div>
-          <div className="hb-tier-box">
-            <span className="hb-tier-label">Zero-clutter experience</span>
-            <p>{clue.tiers.experience}</p>
-          </div>
-        </div>
-      )}
-
-      {clue.tiers && (
-        <div className="hb-tier-notes">
-          <p>
-            <strong style={{ color: '#82edd4' }}>Safe bonus add-on: </strong>
-            {clue.tiers.safeAddOn}
-          </p>
-          <p>
-            <strong style={{ color: '#ff9ba6' }}>What to avoid: </strong>
-            {clue.tiers.avoid}
-          </p>
-        </div>
-      )}
-
-      <details style={{ marginTop: 12 }}>
-        <summary style={{ cursor: 'pointer', fontSize: 13, fontWeight: 700, color: 'var(--hb-gold)' }}>
-          See exact quiz evidence ({clue.evidence.length}) & checks before buying
-        </summary>
-        <div style={{ marginTop: 10 }}>
-          {clue.evidence.map((ev) => (
-            <div key={`${ev.round}-${ev.label}`} className="hb-evidence-row">
-              <div>
-                <strong>{ev.label}</strong>{' '}
-                <span className={`hb-pill ${ev.isFreeRound ? 'free' : ''}`}>
-                  {ev.isFreeRound ? 'FREE ROUND' : ev.costFormatted}
-                </span>
-                {ev.isCheapestInRound && <span className="hb-pill caution">CHEAPEST PICK</span>}
-              </div>
-              <div style={{ fontSize: 12, color: 'var(--hb-muted)', marginTop: 3 }}>
-                Round {ev.round} (Day {ev.day}): {ev.prompt}
-              </div>
-            </div>
-          ))}
-          <p style={{ margin: '10px 0 6px', fontSize: 13, color: 'var(--hb-muted)' }}>
-            <strong style={{ color: 'var(--hb-cream)' }}>Competing explanation: </strong>
-            {clue.competingExplanation}
-          </p>
-          <p style={{ margin: 0, fontSize: 13, color: 'var(--hb-muted)' }}>
-            <strong style={{ color: 'var(--hb-cream)' }}>Before buying: </strong>
-            {clue.whatToCheck}
-          </p>
-        </div>
-      </details>
-    </motion.div>
-  );
-}
-
 export function HostApp() {
+  const activeChallenges = getActiveChallenges();
+  const primaryQuiz = getChallengeById(DEFAULT_QUIZ_ID);
+
   const [tab, setTab] = useState('discover');
-  const [activeIndex, setActiveIndex] = useState(DEFAULT_CHALLENGE_INDEX);
   const [previewChallenge, setPreviewChallenge] = useState(null);
   const [createModalOpen, setCreateModalOpen] = useState(false);
   const [createError, setCreateError] = useState('');
+  const createIdemRef = useRef('');
+
+  const [csrfToken, setCsrfToken] = useState('');
   const [savedLinks, setSavedLinks] = useState(() => getSavedHostLinks());
   const [dismissedNotifs, setDismissedNotifs] = useState(() => getDismissedInsightSecrets());
+  const [linkStatuses, setLinkStatuses] = useState({});
   const [checkingAllLinks, setCheckingAllLinks] = useState(false);
-  const [editingSecret, setEditingSecret] = useState('');
+  const lastLinksRefreshRef = useRef(0);
+
+  const [editingId, setEditingId] = useState('');
   const [editNameDraft, setEditNameDraft] = useState('');
   const [editOccasionDraft, setEditOccasionDraft] = useState('');
-  const [copiedLinkSecret, setCopiedLinkSecret] = useState('');
+  const [copiedLinkId, setCopiedLinkId] = useState('');
 
-  const [hostSecret, setHostSecret] = useState(() =>
-    typeof window !== 'undefined' && window.location.hash
-      ? window.location.hash.slice(1).trim().toLowerCase()
-      : '',
+  // Active report state (supports both session-owned `inv:<id>` and legacy `#<H>`)
+  const [activeTarget, setActiveTarget] = useState(() =>
+    typeof window !== 'undefined' ? parseRouteHash(window.location.hash) : { mode: 'none', id: '' },
   );
-  const hostSecretRef = useRef(hostSecret);
-  hostSecretRef.current = hostSecret;
+  const activeTargetRef = useRef(activeTarget);
+  activeTargetRef.current = activeTarget;
   const latestReqIdRef = useRef(0);
-  const silentBusyRef = useRef(false);
 
   const [playerUrl, setPlayerUrl] = useState('');
   const [hostUrl, setHostUrl] = useState('');
@@ -218,104 +140,150 @@ export function HostApp() {
   const [error, setError] = useState(null);
   const [record, setRecord] = useState(null);
   const [lastChecked, setLastChecked] = useState(null);
-  const [linkStatuses, setLinkStatuses] = useState({}); // hostSecret -> { status, hasAnswers, verdict }
 
   const [copiedPlayer, setCopiedPlayer] = useState(false);
-  const [hasSharedLink, setHasSharedLink] = useState(false);
   const [copiedHost, setCopiedHost] = useState(false);
+  const [shareFeedback, setShareFeedback] = useState('');
   const [playerFallback, setPlayerFallback] = useState('');
   const [hostFallback, setHostFallback] = useState('');
-  const [showReceipt, setShowReceipt] = useState(true);
 
-  const active = CHALLENGES[activeIndex];
-
-  const refreshResults = useCallback(async (secretToRead, { silent = false } = {}) => {
-    const key = (secretToRead || hostSecretRef.current || '').trim().toLowerCase();
-    if (!key) return;
-    if (silent && silentBusyRef.current) return;
-
-    const reqId = ++latestReqIdRef.current;
-    if (silent) {
-      silentBusyRef.current = true;
-    } else {
-      setLoadingReport(true);
-      setError(null);
-    }
-
+  // Establish opaque HttpOnly guest host session once on mount
+  const ensureSession = useCallback(async () => {
+    if (csrfToken) return csrfToken;
     try {
-      const data = await postResults({ action: 'read', key });
-      if (reqId !== latestReqIdRef.current) return;
-      const decoded = data.outcome ? data : decodeStoredRecord(data);
-      setRecord(decoded);
-      setError(null);
-      setLastChecked(new Date());
-      setLinkStatuses((prev) => ({
-        ...prev,
-        [key]: {
-          status: decoded.answers ? 'submitted' : decoded.status || 'pending',
-          hasAnswers: Boolean(decoded.answers),
-          verdict: decoded.outcome?.verdict || null,
-        },
-      }));
-      if (decoded.answers) {
-        setDismissedNotifs(dismissInsightNotification(key));
+      const res = await postResults({ action: 'session' });
+      if (res && res.csrfToken) {
+        setCsrfToken(res.csrfToken);
+        return res.csrfToken;
       }
-    } catch (err) {
-      if (reqId !== latestReqIdRef.current) return;
-      if (err.status === 404) {
-        setView('deleted');
-        setRecord(null);
-        setError({
-          message: 'This secret gift link was deleted or does not exist.',
-          retryable: false,
-        });
-      } else if (!silent) {
-        setError({
-          message:
-            err.message ||
-            'Could not reach the server. Your gift dossier may still exist — tap Retry refresh.',
-          retryable: true,
-        });
-      }
-    } finally {
-      if (silent) {
-        silentBusyRef.current = false;
-      } else if (reqId === latestReqIdRef.current) {
-        setLoadingReport(false);
-      }
+    } catch {
+      // Allow read-only fallback when offline
     }
-  }, []);
+    return '';
+  }, [csrfToken]);
 
-  const refreshSavedLinkStatuses = useCallback(async (linksList) => {
-    if (!linksList || linksList.length === 0) return;
+  useEffect(() => {
+    ensureSession();
+  }, [ensureSession]);
+
+  const refreshResults = useCallback(
+    async (targetOverride, { silent = false, signal = undefined } = {}) => {
+      const target = targetOverride || activeTargetRef.current;
+      if (!target || target.mode === 'none' || target.mode === 'invalid') return;
+
+      const reqId = ++latestReqIdRef.current;
+      if (!silent) {
+        setLoadingReport(true);
+        setError(null);
+      }
+
+      try {
+        const payload =
+          target.mode === 'legacy'
+            ? { action: 'read', key: target.id }
+            : { action: 'read', invitationId: target.id };
+        const data = await postResults(payload, { signal });
+        if (reqId !== latestReqIdRef.current) return;
+        const decoded = data.outcome ? data : decodeStoredRecord(data);
+        setRecord(decoded);
+        setError(null);
+        setLastChecked(new Date());
+
+        const entryKey = target.id;
+        setLinkStatuses((prev) => ({
+          ...prev,
+          [entryKey]: {
+            status: decoded.status || (decoded.answers ? 'submitted' : 'waiting'),
+            hasAnswers: Boolean(decoded.answers),
+            verdict: decoded.outcome?.verdict || null,
+            expiresAt: decoded.expiresAt || null,
+          },
+        }));
+        if (decoded.answers) {
+          setDismissedNotifs(dismissInsightNotification(entryKey));
+        }
+      } catch (err) {
+        if (err && err.name === 'AbortError') return;
+        if (reqId !== latestReqIdRef.current) return;
+        if (err.status === 404) {
+          setView('deleted');
+          setRecord(null);
+          setError({
+            message: 'This invitation was deleted, expired, or belongs to a different browser session.',
+            retryable: false,
+          });
+        } else if (!silent) {
+          setError({
+            message:
+              err.message ||
+              'Could not reach the server. Your gift report may still exist — tap Refresh.',
+            retryable: true,
+          });
+        }
+      } finally {
+        if (!silent && reqId === latestReqIdRef.current) {
+          setLoadingReport(false);
+        }
+      }
+    },
+    [],
+  );
+
+  // Deduplicated single refresh for My links (NEVER runs on Discover!)
+  const refreshMyLinksStatuses = useCallback(async (linksList, { force = false } = {}) => {
+    const list = linksList || getSavedHostLinks();
+    if (!list.length) return;
+    const now = Date.now();
+    if (!force && now - lastLinksRefreshRef.current < 15_000) return;
+    lastLinksRefreshRef.current = now;
     setCheckingAllLinks(true);
+
     try {
-      const recent = linksList.slice(0, 15);
-      const results = await Promise.all(
-        recent.map(async (entry) => {
+      const nextMap = {};
+
+      // 1. Batch-list session-owned invitations in ONE single request (capped at 20)
+      const sessionIds = list
+        .filter((e) => e.invitationId && !e.hostSecret)
+        .map((e) => e.invitationId)
+        .slice(0, 20);
+
+      if (sessionIds.length > 0) {
+        try {
+          const listRes = await postResults({ action: 'list', invitationIds: sessionIds });
+          for (const item of listRes.items || []) {
+            nextMap[item.invitationId] = {
+              status: item.status,
+              hasAnswers: Boolean(item.hasAnswers),
+              verdict: item.verdict || null,
+              expiresAt: item.expiresAt || null,
+            };
+          }
+        } catch {
+          // Leave previous status intact on transient error
+        }
+      }
+
+      // 2. Legacy #H links (capped at 5 to respect rate & read limits)
+      const legacyEntries = list.filter((e) => e.hostSecret).slice(0, 5);
+      await Promise.all(
+        legacyEntries.map(async (entry) => {
           try {
             const data = await postResults({ action: 'read', key: entry.hostSecret });
             const decoded = data.outcome ? data : decodeStoredRecord(data);
-            return [
-              entry.hostSecret,
-              {
-                status: decoded.answers ? 'submitted' : decoded.status || 'pending',
-                hasAnswers: Boolean(decoded.answers),
-                verdict: decoded.outcome?.verdict || null,
-              },
-            ];
+            nextMap[entry.hostSecret] = {
+              status: decoded.status || (decoded.answers ? 'submitted' : 'waiting'),
+              hasAnswers: Boolean(decoded.answers),
+              verdict: decoded.outcome?.verdict || null,
+              expiresAt: decoded.expiresAt || null,
+            };
           } catch (err) {
             if (err.status === 404) {
-              return [entry.hostSecret, { status: 'deleted', hasAnswers: false, verdict: null }];
+              nextMap[entry.hostSecret] = { status: 'deleted', hasAnswers: false, verdict: null };
             }
-            return null;
           }
         }),
       );
-      const nextMap = {};
-      for (const pair of results) {
-        if (pair) nextMap[pair[0]] = pair[1];
-      }
+
       if (Object.keys(nextMap).length > 0) {
         setLinkStatuses((prev) => ({ ...prev, ...nextMap }));
       }
@@ -324,147 +292,170 @@ export function HostApp() {
     }
   }, []);
 
-  const openChallenge = useCallback(
-    async (rawSecret) => {
-      const secret = (rawSecret || '').trim().toLowerCase();
-      if (!secret) {
-        hostSecretRef.current = '';
-        setHostSecret('');
+  const openTarget = useCallback(
+    async (parsed) => {
+      activeTargetRef.current = parsed;
+      setActiveTarget(parsed);
+      setCopiedPlayer(false);
+      setCopiedHost(false);
+      setShareFeedback('');
+      setPlayerFallback('');
+      setHostFallback('');
+
+      if (parsed.mode === 'none') {
         setRecord(null);
         setError(null);
         setView('studio');
         return;
       }
-      if (!isValidToken(secret)) {
-        hostSecretRef.current = secret;
-        setHostSecret(secret);
+      if (parsed.mode === 'invalid') {
         setRecord(null);
         setView('invalid');
         return;
       }
-      const pToken = await derivePlayerToken(secret);
-      hostSecretRef.current = secret;
-      setHostSecret(secret);
-      setPlayerUrl(`${window.location.origin}/play.html#${pToken}`);
-      setHostUrl(`${window.location.origin}/host/#${secret}`);
-      setCopiedPlayer(false);
-      setHasSharedLink(false);
-      setCopiedHost(false);
-      setPlayerFallback('');
-      setHostFallback('');
+
+      if (parsed.mode === 'legacy') {
+        const pToken = await derivePlayerToken(parsed.id);
+        setPlayerUrl(`${window.location.origin}/play.html#${pToken}`);
+        setHostUrl(`${window.location.origin}/host/#${parsed.id}`);
+      } else {
+        const saved = getSavedHostLinkById(parsed.id);
+        const pToken = saved?.playerToken || parsed.id;
+        setPlayerUrl(`${window.location.origin}/play.html#${pToken}`);
+        setHostUrl(`${window.location.origin}/host/#inv:${parsed.id}`);
+      }
+
       setView('panel');
-      await refreshResults(secret);
+      await refreshResults(parsed);
     },
     [refreshResults],
   );
 
   useEffect(() => {
-    const initial = window.location.hash ? window.location.hash.slice(1).trim().toLowerCase() : '';
-    if (initial) {
-      openChallenge(initial);
+    const initial = parseRouteHash(window.location.hash);
+    if (initial.mode !== 'none') {
+      openTarget(initial);
     }
     const onHash = () => {
-      const next = window.location.hash ? window.location.hash.slice(1).trim().toLowerCase() : '';
-      openChallenge(next);
+      openTarget(parseRouteHash(window.location.hash));
     };
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
-  }, [openChallenge]);
+  }, [openTarget]);
 
-  // Live auto-refresh every 3s while visible + instant refresh on tab focus, visibility return, or cross-tab sync ping
+  // Bounded backoff refresh ONLY on a visible waiting report: 15s -> 30s -> 60s then STOP (04 item 1)
   useEffect(() => {
-    if (view !== 'panel' || !hostSecret || record?.answers) return;
+    if (view !== 'panel' || !record || record.status !== 'waiting') return;
+    const delays = [15_000, 30_000, 60_000];
+    let step = 0;
+    let timerId = null;
+    const controller = new AbortController();
 
-    const tick = () => {
-      if (document.visibilityState === 'visible') {
-        refreshResults(hostSecret, { silent: true });
+    const scheduleNext = () => {
+      if (step >= delays.length) return;
+      const delay = delays[step];
+      step += 1;
+      timerId = setTimeout(async () => {
+        if (document.visibilityState === 'visible' && navigator.onLine !== false) {
+          await refreshResults(activeTargetRef.current, { silent: true, signal: controller.signal });
+        }
+        scheduleNext();
+      }, delay);
+    };
+
+    scheduleNext();
+
+    const onHide = () => {
+      if (document.visibilityState !== 'visible' && timerId) {
+        clearTimeout(timerId);
+        timerId = null;
       }
     };
-    const onFocus = () => refreshResults(hostSecret, { silent: true });
-    const onVisibility = () => {
-      if (document.visibilityState === 'visible') {
-        refreshResults(hostSecret, { silent: true });
-      }
-    };
-    const onStorage = (e) => {
-      if (e.key === 'qp_sync_event') {
-        refreshResults(hostSecret, { silent: true });
+    const onOffline = () => {
+      if (timerId) {
+        clearTimeout(timerId);
+        timerId = null;
       }
     };
 
-    const timer = setInterval(tick, 3000);
-    window.addEventListener('focus', onFocus);
-    document.addEventListener('visibilitychange', onVisibility);
-    window.addEventListener('storage', onStorage);
+    document.addEventListener('visibilitychange', onHide);
+    window.addEventListener('offline', onOffline);
     return () => {
-      clearInterval(timer);
-      window.removeEventListener('focus', onFocus);
-      document.removeEventListener('visibilitychange', onVisibility);
-      window.removeEventListener('storage', onStorage);
+      controller.abort();
+      if (timerId) clearTimeout(timerId);
+      document.removeEventListener('visibilitychange', onHide);
+      window.removeEventListener('offline', onOffline);
     };
-  }, [view, hostSecret, record?.answers, refreshResults]);
+  }, [view, record?.status, refreshResults]);
 
-  // Also keep saved links synced on the main Hintboxd page (Discover & My links)
+  // Throttled focus refresh ONLY when viewing My links (never on Discover!)
   useEffect(() => {
-    if (view !== 'studio' || savedLinks.length === 0) return;
-    refreshSavedLinkStatuses(savedLinks);
+    if (view !== 'studio' || tab !== 'links' || savedLinks.length === 0) return;
+    refreshMyLinksStatuses(savedLinks, { force: true });
 
-    const onFocus = () => refreshSavedLinkStatuses(savedLinks);
-    const onStorage = (e) => {
-      if (e.key === 'qp_sync_event') {
-        refreshSavedLinkStatuses(savedLinks);
-      }
-    };
-    const timer = setInterval(() => {
+    const onFocus = () => {
       if (document.visibilityState === 'visible') {
-        refreshSavedLinkStatuses(savedLinks);
+        refreshMyLinksStatuses(savedLinks, { force: false });
       }
-    }, 8000);
-
-    window.addEventListener('focus', onFocus);
-    window.addEventListener('storage', onStorage);
-    return () => {
-      clearInterval(timer);
-      window.removeEventListener('focus', onFocus);
-      window.removeEventListener('storage', onStorage);
     };
-  }, [view, tab, savedLinks, refreshSavedLinkStatuses]);
+    window.addEventListener('focus', onFocus);
+    return () => window.removeEventListener('focus', onFocus);
+  }, [view, tab, savedLinks, refreshMyLinksStatuses]);
 
   const openCreateModal = () => {
+    createIdemRef.current = generateIdempotencyKey();
     setCreateError('');
     setCreateModalOpen(true);
   };
 
-  const handleCreate = async ({ recipientName = '', occasion = '' } = {}) => {
+  const handleCreate = async ({ recipientName = '', occasion = '', budgetMaxInr = null } = {}) => {
     if (busy) return;
     setBusy(true);
     setError(null);
     setCreateError('');
     try {
-      const secret = generateHostSecret();
-      await postResults({ action: 'create', key: secret });
-      const pToken = await derivePlayerToken(secret);
+      const tokenCsrf = await ensureSession();
+      const idem = createIdemRef.current || generateIdempotencyKey();
+      const created = await postResults(
+        {
+          action: 'create',
+          quizId: primaryQuiz.id,
+          quizVersion: primaryQuiz.version,
+          idempotencyKey: idem,
+        },
+        { csrfToken: tokenCsrf },
+      );
+
+      if (created.csrfToken) setCsrfToken(created.csrfToken);
+
+      // Store ONLY non-secret invitationId + local alias/budget in localStorage (no host secret!)
       const updatedLinks = saveHostLinkEntry({
-        hostSecret: secret,
-        playerToken: pToken,
-        quizId: 'broke-club',
+        invitationId: created.invitationId,
+        playerToken: created.playerToken,
+        quizId: created.quizId,
+        quizVersion: created.quizVersion,
         recipientName,
         occasion,
-        label: recipientName || `Broke Club Gift Hunt · ${new Date().toLocaleDateString()}`,
+        budgetMaxInr,
+        expiresAt: created.expiresAt,
+        label: recipientName || `Broke Club · ${new Date().toLocaleDateString()}`,
       });
       setSavedLinks(updatedLinks);
       setCreateModalOpen(false);
+      createIdemRef.current = '';
+
+      const nextHash = `#inv:${created.invitationId}`;
       if (window.location.pathname.startsWith('/host')) {
-        window.history.replaceState(null, '', `/host/#${secret}`);
-        await openChallenge(secret);
+        window.history.replaceState(null, '', `/host/${nextHash}`);
+        await openTarget({ mode: 'session', id: created.invitationId });
       } else {
-        window.location.assign(`/host/#${secret}`);
+        window.location.assign(`/host/${nextHash}`);
       }
     } catch (err) {
       const msg =
-        err.status === 409
-          ? 'Link collision — tap Create again.'
-          : err.message || 'Could not create secret quiz link. Please try again.';
+        err.status === 429
+          ? 'Too many links created recently. Please wait a minute and try again.'
+          : err.message || 'Could not create link right now. Please try again.';
       setCreateError(msg);
       setError({ message: msg, retryable: true });
     } finally {
@@ -472,81 +463,94 @@ export function HostApp() {
     }
   };
 
-  const startEditingRecipient = (entry) => {
-    setEditingSecret(entry.hostSecret);
-    setEditNameDraft(entry.recipientName || '');
-    setEditOccasionDraft(entry.occasion || '');
-  };
+  const handleRevoke = async (targetOverride = null, { createReplacement = false } = {}) => {
+    const target = targetOverride || activeTarget;
+    if (!target || target.mode === 'none' || busy) return;
+    if (
+      !window.confirm(
+        createReplacement
+          ? 'Revoke the old link so nobody else can submit on it, and create a fresh link?'
+          : 'Revoke this link? Anyone who opens it will see that the challenge is unavailable.',
+      )
+    ) {
+      return;
+    }
 
-  const saveEditingRecipient = (secret, playerToken = '') => {
-    const exists = getSavedHostLinkBySecret(secret);
-    const updated = exists
-      ? updateHostLinkRecipient(secret, {
-          recipientName: editNameDraft,
-          occasion: editOccasionDraft,
-        })
-      : saveHostLinkEntry({
-          hostSecret: secret,
-          playerToken,
-          recipientName: editNameDraft,
-          occasion: editOccasionDraft,
+    setBusy(true);
+    setError(null);
+    try {
+      const tokenCsrf = await ensureSession();
+      const payload =
+        target.mode === 'legacy'
+          ? { action: 'revoke', key: target.id }
+          : { action: 'revoke', invitationId: target.id };
+      await postResults(payload, { csrfToken: tokenCsrf });
+
+      const updated = updateHostLinkMetadata(target.id, { revoked: true });
+      setSavedLinks(updated);
+      setLinkStatuses((prev) => ({
+        ...prev,
+        [target.id]: { status: 'revoked', hasAnswers: false, verdict: null },
+      }));
+
+      if (createReplacement) {
+        const prevEntry = getSavedHostLinkById(target.id);
+        setBusy(false);
+        createIdemRef.current = generateIdempotencyKey();
+        await handleCreate({
+          recipientName: prevEntry?.recipientName || '',
+          occasion: prevEntry?.occasion || '',
+          budgetMaxInr: prevEntry?.budgetMaxInr ?? null,
         });
-    setSavedLinks(updated);
-    setEditingSecret('');
-  };
+        return;
+      }
 
-  const copySavedPlayerLink = async (entry) => {
-    const token = entry.playerToken || (await derivePlayerToken(entry.hostSecret));
-    const url = `${window.location.origin}/play.html#${token}`;
-    const res = await copyTextWithFallback(url);
-    if (res.copied) {
-      setCopiedLinkSecret(entry.hostSecret);
-      setTimeout(() => setCopiedLinkSecret(''), 2200);
+      if (view === 'panel' && activeTarget.id === target.id) {
+        await refreshResults(target);
+      }
+    } catch (err) {
+      setError({ message: err.message || 'Could not revoke right now.', retryable: true });
+    } finally {
+      setBusy(false);
     }
   };
 
-  const readyInsightNotifications = savedLinks
-    .filter(
-      (entry) =>
-        linkStatuses[entry.hostSecret]?.hasAnswers &&
-        !dismissedNotifs.includes(entry.hostSecret),
-    )
-    .map((entry) => ({
-      ...entry,
-      ...linkStatuses[entry.hostSecret],
-    }));
-
-  const handleDismissNotif = (secret) => {
-    setDismissedNotifs(dismissInsightNotification(secret));
-  };
-
-  const handleDismissAllNotifs = () => {
-    let updated = dismissedNotifs;
-    for (const item of readyInsightNotifications) {
-      updated = dismissInsightNotification(item.hostSecret);
+  const handleForgetOnDevice = (idOrSecret) => {
+    if (!window.confirm('Remove this link from My links on this device? (The server report stays intact until it expires or is deleted.)')) {
+      return;
     }
-    setDismissedNotifs(updated);
+    setSavedLinks(removeSavedHostLink(idOrSecret));
+    if (view === 'panel' && activeTarget.id === idOrSecret) {
+      goStudio('links');
+    }
   };
 
-  const activeSavedEntry = hostSecret ? getSavedHostLinkBySecret(hostSecret) : null;
-
-  const handleDelete = async () => {
-    if (busy) return;
-    if (!window.confirm('Permanently delete this gift dossier and any shared answers? This cannot be undone.')) {
+  const handleDeleteEverywhere = async () => {
+    if (busy || !activeTarget || activeTarget.mode === 'none') return;
+    if (
+      !window.confirm(
+        'Permanently delete this report and any shared answers everywhere? This cannot be undone.',
+      )
+    ) {
       return;
     }
     setBusy(true);
     setError(null);
     try {
-      await postResults({ action: 'delete', key: hostSecret });
-      setSavedLinks(removeSavedHostLink(hostSecret));
+      const tokenCsrf = await ensureSession();
+      const payload =
+        activeTarget.mode === 'legacy'
+          ? { action: 'delete', key: activeTarget.id }
+          : { action: 'delete', invitationId: activeTarget.id };
+      await postResults(payload, { csrfToken: tokenCsrf });
+      setSavedLinks(removeSavedHostLink(activeTarget.id));
       setRecord(null);
       setView('deleted');
       setError(null);
       window.history.replaceState(null, '', '/host/');
     } catch (err) {
       if (err.status === 404) {
-        setSavedLinks(removeSavedHostLink(hostSecret));
+        setSavedLinks(removeSavedHostLink(activeTarget.id));
         setRecord(null);
         setView('deleted');
         setError(null);
@@ -562,8 +566,27 @@ export function HostApp() {
     }
   };
 
+  const shareText = `${primaryQuiz.sharePrompt || '$10M and zero supervision. How long do you last?'}\n${playerUrl}`;
+
+  const handleNativeShare = async () => {
+    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+      try {
+        await navigator.share({
+          title: 'Broke Club · QuizPop',
+          text: primaryQuiz.sharePrompt || '$10M and zero supervision. How long do you last?',
+          url: playerUrl,
+        });
+        setShareFeedback('Shared!');
+        setTimeout(() => setShareFeedback(''), 2500);
+        return;
+      } catch (err) {
+        if (err && err.name === 'AbortError') return;
+      }
+    }
+    await copyPlayer();
+  };
+
   const copyPlayer = async () => {
-    setHasSharedLink(true);
     const res = await copyTextWithFallback(playerUrl);
     if (res.copied) {
       setCopiedPlayer(true);
@@ -592,127 +615,94 @@ export function HostApp() {
     if (window.location.hash) {
       window.history.pushState(null, '', window.location.pathname || '/');
     }
-    if ((nextTab === 'links' || nextTab === 'discover') && savedLinks.length > 0) {
-      refreshSavedLinkStatuses(savedLinks);
+  };
+
+  const startEditingRecipient = (entry) => {
+    const id = entry.invitationId || entry.hostSecret;
+    setEditingId(id);
+    setEditNameDraft(entry.recipientName || '');
+    setEditOccasionDraft(entry.occasion || '');
+  };
+
+  const saveEditingRecipient = (id) => {
+    const exists = getSavedHostLinkById(id);
+    const updated = exists
+      ? updateHostLinkRecipient(id, {
+          recipientName: editNameDraft,
+          occasion: editOccasionDraft,
+        })
+      : saveHostLinkEntry({
+          invitationId: activeTarget.mode === 'session' ? id : '',
+          hostSecret: activeTarget.mode === 'legacy' ? id : '',
+          playerToken: playerUrl.includes('#') ? playerUrl.split('#')[1] : '',
+          recipientName: editNameDraft,
+          occasion: editOccasionDraft,
+        });
+    setSavedLinks(updated);
+    setEditingId('');
+  };
+
+  const copySavedPlayerLink = async (entry) => {
+    const keyId = entry.invitationId || entry.hostSecret;
+    const token =
+      entry.playerToken ||
+      (entry.hostSecret ? await derivePlayerToken(entry.hostSecret) : entry.invitationId);
+    const url = `${window.location.origin}/play.html#${token}`;
+    const res = await copyTextWithFallback(url);
+    if (res.copied) {
+      setCopiedLinkId(keyId);
+      setTimeout(() => setCopiedLinkId(''), 2200);
     }
   };
 
-  const renderStatusTracker = () => {
-    const isSubmitted = Boolean(record?.answers);
-    const isInProgress = !isSubmitted && record?.status === 'in_progress';
-    const currentStage = isSubmitted ? 3 : isInProgress ? 1 : 0; // 0..3
-    const progressPct = isSubmitted ? 100 : isInProgress ? 38 : hasSharedLink ? 14 : 6;
+  const readyInsightNotifications = savedLinks
+    .filter((entry) => {
+      const keyId = entry.invitationId || entry.hostSecret;
+      return linkStatuses[keyId]?.hasAnswers && !dismissedNotifs.includes(keyId);
+    })
+    .map((entry) => {
+      const keyId = entry.invitationId || entry.hostSecret;
+      return {
+        ...entry,
+        hostSecret: keyId,
+        ...linkStatuses[keyId],
+      };
+    });
 
-    const stages = [
-      {
-        id: 'shared',
-        label: 'Link shared',
-        state: isInProgress || isSubmitted || hasSharedLink ? 'done' : 'active',
-      },
-      {
-        id: 'quizzing',
-        label: 'Quizzing in process',
-        state: isSubmitted ? 'done' : isInProgress ? 'active' : 'upcoming',
-      },
-      {
-        id: 'results',
-        label: 'Results given',
-        state: isSubmitted ? 'done' : 'upcoming',
-      },
-      {
-        id: 'recommendations',
-        label: 'Get your gift recommendations',
-        state: isSubmitted ? 'ready' : 'upcoming',
-      },
-    ];
-
-    const headline = isSubmitted
-      ? 'Results received — your gift guide is ready!'
-      : isInProgress
-        ? 'They are taking the quiz right now…'
-        : 'Link ready — share it to start tracking';
-
-    const subtext = isSubmitted
-      ? 'They tapped “Get my result” on QuizPop! Scroll down to unwrap your tailored gift recommendations.'
-      : isInProgress
-        ? 'They opened your decoy link and started answering. This tracker refreshes automatically as soon as they tap “Get my result”.'
-        : 'Copy the player link above and send it over. Once they start the quiz, this tracker will advance automatically.';
-
-    return (
-      <motion.section
-        className="hb-card hb-tracker-card"
-        initial={{ opacity: 0, y: 10 }}
-        animate={{ opacity: 1, y: 0 }}
-        aria-label="Gift challenge progress"
-      >
-        <div className="hb-tracker-top">
-          <div>
-            <span className="hb-eyebrow">
-              STATUS · {isSubmitted ? 'UNWRAPPED' : isInProgress ? 'LIVE IN PROGRESS' : 'WAITING FOR PLAYER'}
-            </span>
-            <h2 style={{ fontFamily: "'Playfair Display', serif", margin: '4px 0 6px', fontSize: 'clamp(22px, 3vw, 28px)' }}>
-              {headline}
-            </h2>
-            <p style={{ margin: 0, color: 'var(--hb-muted)', fontSize: 13.5 }}>{subtext}</p>
-          </div>
-
-          {isSubmitted && (
-            <motion.button
-              type="button"
-              className="hb-btn-primary"
-              style={{ padding: '10px 18px', fontSize: 13.5, flexShrink: 0 }}
-              whileHover={{ scale: 1.03 }}
-              whileTap={{ scale: 0.96 }}
-              onClick={() =>
-                document
-                  .getElementById('gift-recommendations')
-                  ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-              }
-            >
-              <Gift size={15} /> Jump to gift guide
-            </motion.button>
-          )}
-        </div>
-
-        <div className="hb-tracker-bar-wrap">
-          <div className="hb-tracker-line" aria-hidden="true">
-            <motion.div
-              className="hb-tracker-line-fill"
-              initial={{ width: 0 }}
-              animate={{ width: `${progressPct}%` }}
-              transition={{ duration: 0.65, ease: 'easeOut' }}
-            />
-          </div>
-
-          <ol className="hb-tracker-steps">
-            {stages.map((st, idx) => (
-              <li
-                key={st.id}
-                className={`hb-tracker-step is-${st.state}`}
-                aria-current={idx === currentStage ? 'step' : undefined}
-              >
-                <div className="hb-tracker-dot">
-                  {st.state === 'done' || st.state === 'ready' ? (
-                    <Check size={14} />
-                  ) : (
-                    <span>{idx + 1}</span>
-                  )}
-                </div>
-                <span className="hb-tracker-label">{st.label}</span>
-              </li>
-            ))}
-          </ol>
-        </div>
-      </motion.section>
-    );
+  const handleDismissNotif = (keyId) => {
+    setDismissedNotifs(dismissInsightNotification(keyId));
   };
 
-  const renderReport = () => {
+  const handleDismissAllNotifs = () => {
+    let updated = dismissedNotifs;
+    for (const item of readyInsightNotifications) {
+      updated = dismissInsightNotification(item.hostSecret);
+    }
+    setDismissedNotifs(updated);
+  };
+
+  const activeSavedEntry = activeTarget.id ? getSavedHostLinkById(activeTarget.id) : null;
+
+  const updateActiveReportPrefs = (patch) => {
+    if (!activeTarget.id) return;
+    const exists = getSavedHostLinkById(activeTarget.id);
+    if (!exists) {
+      saveHostLinkEntry({
+        invitationId: activeTarget.mode === 'session' ? activeTarget.id : '',
+        hostSecret: activeTarget.mode === 'legacy' ? activeTarget.id : '',
+        playerToken: playerUrl.includes('#') ? playerUrl.split('#')[1] : '',
+        expiresAt: record?.expiresAt || null,
+      });
+    }
+    setSavedLinks(updateHostLinkMetadata(activeTarget.id, patch));
+  };
+
+  const renderReportBody = () => {
     if (loadingReport && !record) {
       return (
         <div className="hb-card">
-          <span className="hb-eyebrow">OPENING SECRET DOSSIER…</span>
-          <p style={{ margin: 0, color: 'var(--hb-muted)' }}>Checking current progress…</p>
+          <span className="hb-eyebrow">OPENING REPORT…</span>
+          <p style={{ margin: 0, color: 'var(--hb-muted)' }}>Checking status…</p>
         </div>
       );
     }
@@ -733,328 +723,125 @@ export function HostApp() {
 
     if (!record) return null;
 
+    if (record.status === 'revoked') {
+      return (
+        <div className="hb-card amber">
+          <span className="hb-eyebrow">STATUS · REVOKED</span>
+          <h2 style={{ fontFamily: "'Playfair Display', serif", margin: '4px 0 8px' }}>
+            This link has been revoked
+          </h2>
+          <p style={{ margin: '0 0 14px', color: 'var(--hb-muted)', fontSize: 14 }}>
+            Nobody can open or submit on the old link anymore. Create a fresh link whenever you’re ready.
+          </p>
+          <button type="button" className="hb-btn-primary" onClick={openCreateModal}>
+            <Gift size={15} /> Create a fresh link
+          </button>
+        </div>
+      );
+    }
+
+    if (record.status === 'withdrawn') {
+      return (
+        <div className="hb-card">
+          <span className="hb-eyebrow">STATUS · WITHDRAWN</span>
+          <h2 style={{ fontFamily: "'Playfair Display', serif", margin: '4px 0 8px' }}>
+            Shared choices were withdrawn
+          </h2>
+          <p style={{ margin: 0, color: 'var(--hb-muted)', fontSize: 14 }}>
+            The recipient withdrew their shared answers, so all answers and derived gift ideas were removed.
+          </p>
+        </div>
+      );
+    }
+
+    if (record.status === 'expired') {
+      return (
+        <div className="hb-card amber">
+          <span className="hb-eyebrow">STATUS · EXPIRED</span>
+          <h2 style={{ fontFamily: "'Playfair Display', serif", margin: '4px 0 8px' }}>
+            This 30-day invitation has expired
+          </h2>
+          <p style={{ margin: '0 0 14px', color: 'var(--hb-muted)', fontSize: 14 }}>
+            Links expire automatically 30 days after creation. Create a fresh link to send a new quiz.
+          </p>
+          <button type="button" className="hb-btn-primary" onClick={openCreateModal}>
+            Find a gift
+          </button>
+        </div>
+      );
+    }
+
     if (!record.answers) {
       return (
-        <>
+        <div className="hb-card">
           {error && (
-            <div className="hb-card danger" style={{ marginBottom: 14 }}>
+            <div style={{ marginBottom: 14, padding: 12, borderRadius: 10, background: 'rgba(217,88,120,0.16)', border: '1px solid rgba(217,88,120,0.4)' }}>
               <strong>Refresh failed:</strong> {error.message}{' '}
               <button type="button" className="hb-btn-secondary" style={{ marginLeft: 8, padding: '5px 10px' }} onClick={() => refreshResults()}>
-                Retry refresh
+                Retry
               </button>
             </div>
           )}
-          {renderStatusTracker()}
-        </>
+          <span className="hb-eyebrow">STATUS · WAITING</span>
+          <h2 style={{ fontFamily: "'Playfair Display', serif", margin: '4px 0 8px' }}>
+            Waiting for shared choices
+          </h2>
+          <p style={{ margin: 0, color: 'var(--hb-muted)', fontSize: 14, lineHeight: 1.55 }}>
+            No shared answers yet. We never send automated reminders or disclose whether someone declined. {formatExpiryShort(record.expiresAt)}.
+          </p>
+        </div>
       );
     }
 
     const outcome = record.outcome;
     if (!outcome) {
       return (
-        <>
-          {renderStatusTracker()}
-          <div className="hb-card amber">
-            <span className="hb-eyebrow">LEGACY RECORD</span>
-            <p style={{ margin: 0 }}>
-              Decoded legacy record ({record.answers.length} choices), but it did not match a complete run: {record.legacyWarning || 'incomplete data'}.
-            </p>
-          </div>
-        </>
+        <div className="hb-card amber">
+          <span className="hb-eyebrow">LEGACY RECORD</span>
+          <p style={{ margin: 0 }}>
+            Decoded legacy record ({record.answers.length} choices), but it did not match a complete run: {record.legacyWarning || 'incomplete data'}.
+          </p>
+        </div>
       );
     }
 
     const isV2 = outcome.quizVersion === 2;
-    const startCash = isV2 ? V2_STARTING_CASH : V1_STARTING_CASH;
-    const totalQ = isV2 ? V2_TOTAL_QUESTIONS : V1_TOTAL_QUESTIONS;
     const fmtStepCash = isV2 ? formatMoneyV2 : formatMoneyV1;
+    const budgetMaxInr = activeSavedEntry?.budgetMaxInr ?? null;
+    const excludedIds = activeSavedEntry?.excludedGiftIds || [];
+    const chosenGiftId = activeSavedEntry?.chosenGiftId || null;
     const analysis = analyzeSubmission(outcome);
-    const cashPct = Math.max(0, Math.min(100, Math.round((outcome.cash / startCash) * 100)));
-    const auraPct = Math.max(8, Math.min(100, Math.round(((outcome.aura + 200) / 600) * 100)));
-    const progressPct = Math.round((outcome.answeredCount / totalQ) * 100);
 
     return (
-      <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.35 }}>
-        {error && (
-          <div className="hb-card danger">
-            <strong>Refresh failed:</strong> {error.message}{' '}
-            <button type="button" className="hb-btn-secondary" style={{ marginLeft: 8, padding: '5px 10px' }} onClick={() => refreshResults()}>
-              Retry refresh
-            </button>
-          </div>
-        )}
-
-        {renderStatusTracker()}
-
-        {/* 1. Beginner Gift-Picking Guide Header & Personality Archetype */}
-        {analysis.profile && (
-          <section id="gift-recommendations" className="hb-card amber">
-            <span className="hb-eyebrow">
-              <Gift size={13} /> YOUR BEGINNER GIFT-PICKING GUIDE
-            </span>
-            <h2 style={{ fontFamily: "'Playfair Display', serif", fontSize: 'clamp(26px, 4vw, 38px)', margin: '6px 0 8px' }}>
-              {analysis.profile.archetype}
-            </h2>
-            <p style={{ margin: '0 0 14px', color: 'var(--hb-cream)', fontSize: 15, lineHeight: 1.6 }}>
-              {analysis.profile.summary}
-            </p>
-
-            <div className="hb-profile-grid">
-              <div className="hb-profile-box">
-                <span className="hb-tier-label">How to wrap & present it</span>
-                <p>{analysis.profile.wrappingTip}</p>
-              </div>
-              <div className="hb-profile-box">
-                <span className="hb-tier-label">How to read their quiz choices</span>
-                <p>{analysis.profile.strategyRead}</p>
-              </div>
-            </div>
-
-            {analysis.profile.colourCue && (
-              <div className="hb-colour-bar">
-                <span
-                  className="hb-colour-swatch"
-                  style={{ background: analysis.profile.colourCue.swatch }}
-                  aria-hidden="true"
-                />
-                <div>
-                  <strong>Colour cue: {analysis.profile.colourCue.name}</strong>
-                  <div style={{ fontSize: 13, color: 'var(--hb-muted)' }}>
-                    {analysis.profile.colourCue.tip}
-                  </div>
-                </div>
-              </div>
-            )}
-          </section>
-        )}
-
-        {/* 2. Ready-Made Beginner Gift Bundle Recipes */}
-        {analysis.bundles && analysis.bundles.length > 0 && (
-          <section className="hb-card">
-            <span className="hb-eyebrow">
-              <Sparkles size={13} /> READY-MADE GIFT BUNDLE RECIPES
-            </span>
-            <h2 style={{ fontFamily: "'Playfair Display', serif", margin: '4px 0 8px' }}>
-              Easy combos you can put together today
-            </h2>
-            <p style={{ margin: '0 0 16px', color: 'var(--hb-muted)', fontSize: 14 }}>
-              Not sure where to start? Combine a main piece, a colour/practical add-on, and a personal touch using these tailored recipes.
-            </p>
-
-            <div className="hb-bundle-grid">
-              {analysis.bundles.map((bundle) => (
-                <div key={bundle.id} className="hb-bundle-card">
-                  <span className="hb-pill free">{bundle.badge}</span>
-                  <h3>{bundle.title}</h3>
-                  <ul>
-                    {bundle.items.map((item) => (
-                      <li key={item}>{item}</li>
-                    ))}
-                  </ul>
-                  <p className="hb-bundle-why">{bundle.whyItWorks}</p>
-                </div>
-              ))}
-            </div>
-          </section>
-        )}
-
-        {/* 3. All Ranked Gift Predictions & Budget Tiers */}
-        <section className="hb-card">
-          <span className="hb-eyebrow">
-            <Gift size={13} /> ALL GIFT PREDICTIONS & BUDGET TIERS
-          </span>
-          <h2 style={{ fontFamily: "'Playfair Display', serif", fontSize: 'clamp(24px, 3.8vw, 34px)', margin: '4px 0 8px' }}>
-            Every interest clue their quiz uncovered
-          </h2>
-          <p style={{ margin: '0 0 18px', color: 'var(--hb-muted)', fontSize: 14 }}>
-            {analysis.evidenceNote}
-          </p>
-
-          {analysis.strongClues.length > 0 ? (
-            analysis.strongClues.map((clue, i) => (
-              <ClueCard key={clue.id} clue={clue} index={i} />
-            ))
-          ) : (
-            <div className="hb-card amber" style={{ marginBottom: 14 }}>
-              <strong>No repeated multi-round clues yet.</strong>
-              <p style={{ margin: '6px 0 0', fontSize: 14, color: 'var(--hb-muted)' }}>
-                This run did not repeat a single hobby category across multiple rounds. Explore the emerging hints, ready-made backup combo, and full itemised receipt below.
-              </p>
-            </div>
-          )}
-
-          {analysis.isolatedHints.length > 0 && (
-            <div style={{ marginTop: 18 }}>
-              <span className="hb-eyebrow" style={{ marginBottom: 10 }}>
-                BONUS & EMERGING HINTS ({analysis.isolatedHints.length})
-              </span>
-              {analysis.isolatedHints.map((hint, i) => (
-                <ClueCard key={hint.id} clue={hint} isIsolated index={i} />
-              ))}
-            </div>
-          )}
-
-          {(analysis.vibeNotes.length > 0 || analysis.practicalNotes.length > 0) && (
-            <div className="hb-clue-card" style={{ marginTop: 16 }}>
-              <div className="hb-eyebrow">STYLE, COLOUR & EVERYDAY PROBLEM-SOLVER NOTES</div>
-              {analysis.vibeNotes.map((n) => (
-                <p key={`${n.round}-${n.topic}`} style={{ margin: '8px 0', fontSize: 14 }}>
-                  <strong style={{ color: 'var(--hb-gold)' }}>{n.topic}:</strong> {n.label} —{' '}
-                  <span style={{ color: 'var(--hb-muted)' }}>{n.detail}</span>
-                </p>
-              ))}
-              {analysis.practicalNotes.map((p) => (
-                <p key={`practical-${p.round}`} style={{ margin: '8px 0', fontSize: 14 }}>
-                  <strong style={{ color: '#82edd4' }}>Everyday annoyance (Round {p.round}):</strong>{' '}
-                  {p.label} — <span style={{ color: 'var(--hb-muted)' }}>{p.suggestion}</span>
-                </p>
-              ))}
-            </div>
-          )}
-
-          {analysis.beginnerChecklist && analysis.beginnerChecklist.length > 0 && (
-            <div className="hb-clue-card" style={{ marginTop: 14 }}>
-              <div className="hb-eyebrow">BEGINNER PRE-BUY CHECKLIST</div>
-              <ul style={{ margin: '8px 0 0', paddingLeft: 18, fontSize: 14, lineHeight: 1.6, color: 'var(--hb-cream)' }}>
-                {analysis.beginnerChecklist.map((item) => (
-                  <li key={item} style={{ marginBottom: 5 }}>
-                    {item}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-        </section>
-
-        {/* Disguise Game Scorecard */}
-        <section className="hb-card">
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
-            <span className="hb-eyebrow">
-              <Sparkles size={13} /> THEIR QUIZ SCORE · {record.quizId} v{record.quizVersion}
-            </span>
-            {record.isLegacy && <span className="hb-pill caution">LEGACY RECORD</span>}
-          </div>
-
-          <h2 style={{ fontFamily: "'Playfair Display', serif", fontSize: 'clamp(22px, 3.5vw, 30px)', margin: '6px 0 6px' }}>
-            {outcome.verdict}
-          </h2>
-          <p style={{ margin: '0 0 16px', color: 'var(--hb-muted)', fontSize: 14 }}>{outcome.roast}</p>
-
-          <div className="hb-hud-grid">
-            <div className="hb-hud-tile">
-              <div className="hb-hud-label">Remaining balance</div>
-              <div className="hb-hud-val">{outcome.cashFormatted}</div>
-              <div className="hb-meter-track">
-                <motion.div
-                  className={`hb-meter-fill ${outcome.bankrupt ? 'crimson' : 'teal'}`}
-                  initial={{ width: 0 }}
-                  animate={{ width: `${outcome.bankrupt ? 100 : cashPct}%` }}
-                  transition={{ duration: 0.75, ease: 'easeOut' }}
-                />
-              </div>
-            </div>
-
-            <div className="hb-hud-tile">
-              <div className="hb-hud-label">Final aura</div>
-              <div className="hb-hud-val">{outcome.aura} aura</div>
-              <div className="hb-meter-track">
-                <motion.div
-                  className="hb-meter-fill"
-                  initial={{ width: 0 }}
-                  animate={{ width: `${auraPct}%` }}
-                  transition={{ duration: 0.75, ease: 'easeOut', delay: 0.1 }}
-                />
-              </div>
-            </div>
-
-            <div className="hb-hud-tile">
-              <div className="hb-hud-label">Ending day</div>
-              <div className="hb-hud-val">Day {outcome.endDay} / 100</div>
-              <div className="hb-meter-track">
-                <motion.div
-                  className="hb-meter-fill"
-                  initial={{ width: 0 }}
-                  animate={{ width: `${outcome.endDay}%` }}
-                  transition={{ duration: 0.7, delay: 0.15 }}
-                />
-              </div>
-            </div>
-
-            <div className="hb-hud-tile">
-              <div className="hb-hud-label">Decisions made</div>
-              <div className="hb-hud-val">
-                {outcome.answeredCount} / {totalQ}
-              </div>
-              <div className="hb-meter-track">
-                <motion.div
-                  className="hb-meter-fill teal"
-                  initial={{ width: 0 }}
-                  animate={{ width: `${progressPct}%` }}
-                  transition={{ duration: 0.7, delay: 0.2 }}
-                />
-              </div>
-            </div>
-
-            <div className="hb-hud-tile full">
-              <div className="hb-hud-label">Biggest bill</div>
-              <div className="hb-hud-val" style={{ fontSize: 19 }}>
-                {outcome.topBill.label} ({outcome.topBill.costFormatted})
-              </div>
-            </div>
-          </div>
-        </section>
-
-        {/* Itemised Decision Receipt */}
-        <section className="hb-card">
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-            <div>
-              <span className="hb-eyebrow">EVERY CHOICE THEY TAPPED</span>
-              <h2 style={{ fontFamily: "'Playfair Display', serif", margin: '4px 0 0' }}>
-                Itemised decision receipt ({outcome.steps.length})
-              </h2>
-            </div>
-            <button
-              type="button"
-              className="hb-btn-secondary"
-              onClick={() => setShowReceipt((v) => !v)}
-            >
-              {showReceipt ? 'Hide receipt' : 'Show receipt'}
-            </button>
-          </div>
-
-          <AnimatePresence initial={false}>
-            {showReceipt && (
-              <motion.div
-                initial={{ opacity: 0, height: 0 }}
-                animate={{ opacity: 1, height: 'auto' }}
-                exit={{ opacity: 0, height: 0 }}
-                style={{ overflow: 'hidden', marginTop: 14 }}
-              >
-                {outcome.steps.map((step) => (
-                  <div key={step.round} className="hb-receipt-row">
-                    <span className="hb-pill">
-                      R{step.round} · D{step.day}
-                    </span>
-                    <div>
-                      <div style={{ fontSize: 13, color: 'var(--hb-muted)' }}>{step.prompt}</div>
-                      <div style={{ fontWeight: 700, marginTop: 2 }}>{step.label}</div>
-                    </div>
-                    <div style={{ textAlign: 'right', fontFamily: "'JetBrains Mono', monospace", fontSize: 12 }}>
-                      <div style={{ color: step.cost === 0 ? '#82edd4' : 'var(--hb-gold)', fontWeight: 700 }}>
-                        {step.costFormatted}
-                      </div>
-                      <div style={{ color: 'var(--hb-muted)' }}>
-                        {step.auraDelta > 0 ? '+' : ''}
-                        {step.auraDelta} aura · {fmtStepCash(step.cashAfter)}
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </motion.div>
-            )}
-          </AnimatePresence>
-        </section>
-      </motion.div>
+      <ShortlistReport
+        record={record}
+        outcome={outcome}
+        analysis={analysis}
+        budgetMaxInr={budgetMaxInr}
+        chosenGiftId={chosenGiftId}
+        excludedIds={excludedIds}
+        fmtStepCash={fmtStepCash}
+        onChangeBudget={(nextBudget) => updateActiveReportPrefs({ budgetMaxInr: nextBudget })}
+        onPickGift={(gift) =>
+          updateActiveReportPrefs({ chosenGiftId: gift.id, chosenGiftTitle: gift.title })
+        }
+        onClearPick={() => updateActiveReportPrefs({ chosenGiftId: null, chosenGiftTitle: null })}
+        onReplaceGift={(rejectedId, reasonId) => {
+          const nextExcluded = Array.from(new Set([...excludedIds, rejectedId]));
+          const nextReasons = {
+            ...(activeSavedEntry?.excludedReasons || {}),
+            [rejectedId]: reasonId,
+          };
+          updateActiveReportPrefs({
+            excludedGiftIds: nextExcluded,
+            excludedReasons: nextReasons,
+          });
+        }}
+        onUndoExclusions={() =>
+          updateActiveReportPrefs({ excludedGiftIds: [], excludedReasons: {} })
+        }
+        onFindAnother={openCreateModal}
+      />
     );
   };
 
@@ -1070,9 +857,9 @@ export function HostApp() {
             <nav className="hb-nav-tabs" aria-label="Main navigation">
               {[
                 { id: 'discover', label: 'Discover' },
-                { id: 'how', label: 'How it works' },
-                { id: 'library', label: 'Disguise library' },
                 { id: 'links', label: 'My links', count: savedLinks.length },
+                { id: 'how', label: 'How it works' },
+                { id: 'library', label: 'Library' },
               ].map((item) => {
                 const isActive = view === 'studio' && tab === item.id;
                 return (
@@ -1105,7 +892,7 @@ export function HostApp() {
                 whileTap={{ scale: 0.96 }}
                 onClick={openCreateModal}
               >
-                <Gift size={14} /> {busy ? 'Creating…' : 'New secret link'}
+                <Gift size={14} /> {busy ? 'Creating…' : 'Find a gift'}
               </motion.button>
             </div>
           </header>
@@ -1123,9 +910,11 @@ export function HostApp() {
                   <div className="hb-insights-toast-wrap">
                     <InsightsNotification
                       items={readyInsightNotifications}
-                      onOpenDossier={(secret) => {
-                        handleDismissNotif(secret);
-                        window.location.href = `/host/#${secret}`;
+                      onOpenDossier={(keyId) => {
+                        handleDismissNotif(keyId);
+                        const entry = getSavedHostLinkById(keyId);
+                        const hash = entry?.hostSecret ? `#${entry.hostSecret}` : `#inv:${keyId}`;
+                        window.location.href = `/host/${hash}`;
                       }}
                       onDismiss={handleDismissNotif}
                       onDismissAll={handleDismissAllNotifs}
@@ -1147,89 +936,62 @@ export function HostApp() {
                   }
                 />
 
+                {/* Single preselected active cover when 1 quiz is live (no swiping through locked decks!) */}
                 <section id="pick-challenge" className="hb-hero">
-                  <motion.span
-                    className="hb-eyebrow"
-                    initial={{ opacity: 0, y: 10 }}
-                    whileInView={{ opacity: 1, y: 0 }}
-                    viewport={{ once: true }}
-                  >
-                    <Sparkles size={13} /> CHOOSE YOUR DECOY QUIZ
-                  </motion.span>
-                  <motion.h2
-                    className="hb-title"
-                    initial={{ opacity: 0, y: 12 }}
-                    whileInView={{ opacity: 1, y: 0 }}
-                    viewport={{ once: true }}
-                  >
-                    Pick a disguise to send
-                  </motion.h2>
-                  <p className="hb-section-sub" style={{ marginBottom: 22 }}>
-                    Each quiz feels like a fun challenge to them — while quietly revealing gift clues for you.
-                  </p>
+                  <span className="hb-eyebrow">
+                    <Sparkles size={13} /> READY TO SEND · {activeChallenges.length} ACTIVE QUIZ
+                  </span>
+                  <h2 className="hb-title" style={{ marginTop: 6 }}>
+                    {primaryQuiz.title}
+                  </h2>
 
-                  <PosterCarousel3D
-                    items={CHALLENGES}
-                    activeIndex={activeIndex}
-                    onChange={setActiveIndex}
-                  />
+                  <div className="hb-single-cover-card">
+                    <div className="hb-single-cover-art">
+                      <img
+                        src={primaryQuiz.poster}
+                        alt={`${primaryQuiz.title} cover poster`}
+                        width="320"
+                        height="480"
+                        fetchPriority="high"
+                      />
+                    </div>
+                    <div className="hb-single-cover-body">
+                      <span className="hb-pill free">{primaryQuiz.meta}</span>
+                      <p className="hb-tagline" style={{ textAlign: 'left', marginTop: 10 }}>
+                        {primaryQuiz.tagline}
+                      </p>
+                      <p style={{ margin: '0 0 14px', color: 'var(--hb-muted)', fontSize: 14.5, lineHeight: 1.6, textAlign: 'left' }}>
+                        {primaryQuiz.clueLine}
+                      </p>
 
-                  <div className="hb-meta-block">
-                    <AnimatePresence mode="wait">
-                      <motion.div
-                        key={active.id}
-                        initial={{ opacity: 0, y: 10 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        exit={{ opacity: 0, y: -8 }}
-                        transition={{ duration: 0.24 }}
-                      >
-                        <p className="hb-tagline">{active.tagline}</p>
-                        <p className="hb-submeta">{active.disguise}</p>
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 18 }}>
+                        {primaryQuiz.uncovers.slice(0, 6).map((tag) => (
+                          <span key={tag} className="hb-pill">
+                            {tag}
+                          </span>
+                        ))}
+                      </div>
 
-                        {active.uncovers && (
-                          <div className="hb-uncover-row">
-                            <span className="hb-uncover-label">UNCOVERS:</span>
-                            {active.uncovers.slice(0, 6).map((tag) => (
-                              <span key={tag} className="hb-pill free">
-                                {tag}
-                              </span>
-                            ))}
-                          </div>
-                        )}
-
-                        <div className="hb-cta-row">
-                          {active.playable ? (
-                            <motion.button
-                              type="button"
-                              className="hb-btn-primary"
-                              disabled={busy}
-                              whileHover={{ scale: 1.04, y: -2 }}
-                              whileTap={{ scale: 0.96 }}
-                              onClick={openCreateModal}
-                            >
-                              <Gift size={16} />
-                              {busy ? 'Creating secret link…' : 'Create secret quiz link'}
-                            </motion.button>
-                          ) : (
-                            <button type="button" className="hb-btn-primary" disabled>
-                              Coming soon
-                            </button>
-                          )}
-                          <motion.button
-                            type="button"
-                            className="hb-link-preview"
-                            whileHover={{ scale: 1.03 }}
-                            whileTap={{ scale: 0.97 }}
-                            onClick={() => setPreviewChallenge(active)}
-                          >
-                            Preview disguise
-                          </motion.button>
-                        </div>
-                        {error && (
-                          <p style={{ color: '#ff9ba6', marginTop: 14, fontSize: 14 }}>{error.message}</p>
-                        )}
-                      </motion.div>
-                    </AnimatePresence>
+                      <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'center' }}>
+                        <motion.button
+                          type="button"
+                          className="hb-btn-primary"
+                          disabled={busy}
+                          whileHover={{ scale: 1.03, y: -2 }}
+                          whileTap={{ scale: 0.96 }}
+                          onClick={openCreateModal}
+                        >
+                          <Gift size={16} /> Find a gift
+                        </motion.button>
+                        <button
+                          type="button"
+                          className="hb-btn-secondary"
+                          onClick={() => setPreviewChallenge(primaryQuiz)}
+                        >
+                          <Play size={14} /> Preview quiz locally
+                        </button>
+                      </div>
+                    </div>
                   </div>
                 </section>
 
@@ -1258,13 +1020,13 @@ export function HostApp() {
               >
                 <div style={{ textAlign: 'center', padding: '18px 16px 0' }}>
                   <span className="hb-eyebrow">
-                    <Gift size={13} /> GIFT DISCOVERY DISGUISES
+                    <Gift size={13} /> QUIZ LIBRARY
                   </span>
                   <h1 className="hb-title" style={{ marginTop: 6 }}>
-                    Disguise library
+                    Available & upcoming quizzes
                   </h1>
                   <p className="hb-section-sub">
-                    Every quiz looks like a standalone viral game to your recipient and maps back to honest gift clues for you.
+                    Broke Club is live today. Upcoming decks stay out of the main send path until their rounds and clue rules are verified.
                   </p>
                 </div>
 
@@ -1275,17 +1037,17 @@ export function HostApp() {
                       className="hb-lib-card"
                       initial={{ opacity: 0, y: 20 }}
                       animate={{ opacity: 1, y: 0 }}
-                      transition={{ delay: idx * 0.06 }}
-                      whileHover={{ y: -6 }}
+                      transition={{ delay: idx * 0.05 }}
+                      whileHover={{ y: -5 }}
                     >
-                      <img src={item.poster} alt={item.title} />
+                      <img src={item.poster} alt={item.title} loading="lazy" width="320" height="480" />
                       <div className="hb-lib-body">
                         <span className="hb-eyebrow">{item.badge}</span>
                         <h3 style={{ margin: 0, fontFamily: "'Playfair Display', serif", fontSize: 22 }}>
                           {item.title}
                         </h3>
                         <p style={{ margin: 0, fontSize: 13, color: 'var(--hb-muted)', flex: 1 }}>
-                          {item.disguise}
+                          {item.clueLine}
                         </p>
                         <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
                           {item.playable ? (
@@ -1296,7 +1058,7 @@ export function HostApp() {
                               disabled={busy}
                               onClick={openCreateModal}
                             >
-                              {busy ? 'Creating…' : 'Create link'}
+                              Find a gift
                             </button>
                           ) : (
                             <button
@@ -1334,9 +1096,9 @@ export function HostApp() {
               >
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: 14, flexWrap: 'wrap', marginBottom: 14 }}>
                   <div>
-                    <span className="hb-eyebrow">LOCAL BROWSER BOOKMARKS</span>
+                    <span className="hb-eyebrow">SAVED ON THIS DEVICE</span>
                     <h1 className="hb-title" style={{ textAlign: 'left', margin: '4px 0 0' }}>
-                      My secret gift links
+                      My links
                     </h1>
                   </div>
                   <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
@@ -1345,9 +1107,9 @@ export function HostApp() {
                         type="button"
                         className="hb-btn-secondary"
                         disabled={checkingAllLinks}
-                        onClick={() => refreshSavedLinkStatuses(savedLinks)}
+                        onClick={() => refreshMyLinksStatuses(savedLinks, { force: true })}
                       >
-                        <RefreshCw size={14} /> {checkingAllLinks ? 'Checking…' : 'Refresh statuses'}
+                        <RefreshCw size={14} /> {checkingAllLinks ? 'Refreshing…' : 'Refresh'}
                       </button>
                     )}
                     <motion.button
@@ -1357,61 +1119,79 @@ export function HostApp() {
                       whileTap={{ scale: 0.96 }}
                       onClick={openCreateModal}
                     >
-                      <Gift size={15} /> New secret link
+                      <Gift size={15} /> Find another gift
                     </motion.button>
                   </div>
                 </div>
                 <p style={{ color: 'var(--hb-muted)', marginBottom: 20, fontSize: 14 }}>
-                  Track who you sent each quiz to, check their live progress, and open their unwrapped gift clues. Names are stored only in this browser.
+                  Nicknames, budgets, and picked gifts stay local on this browser. Clearing browser data loses guest access unless you keep your report link saved.
                 </p>
 
                 {savedLinks.length === 0 ? (
                   <div className="hb-card">
                     <p style={{ margin: '0 0 14px', color: 'var(--hb-muted)' }}>
-                      No secret gift links saved in this browser yet.
+                      No gift links created on this device yet.
                     </p>
                     <button type="button" className="hb-btn-primary" onClick={openCreateModal}>
-                      Create your first secret link →
+                      Find a gift →
                     </button>
                   </div>
                 ) : (
                   savedLinks.map((entry) => {
-                    const live = linkStatuses[entry.hostSecret];
-                    const isEditing = editingSecret === entry.hostSecret;
+                    const keyId = entry.invitationId || entry.hostSecret;
+                    const live = linkStatuses[keyId];
+                    const isEditing = editingId === keyId;
                     const displayName = entry.recipientName || entry.label || 'Unnamed recipient';
+
+                    const effectiveStatus = entry.revoked
+                      ? 'revoked'
+                      : live?.status || 'waiting';
+
                     const badgeText =
-                      live?.status === 'submitted'
-                        ? 'Results ready — open gift guide'
-                        : live?.status === 'in_progress'
-                          ? 'Quizzing in process'
-                          : live?.status === 'deleted'
-                            ? 'Deleted'
-                            : 'Link shared · Waiting';
+                      effectiveStatus === 'submitted'
+                        ? 'Ready'
+                        : effectiveStatus === 'revoked'
+                          ? 'Revoked'
+                          : effectiveStatus === 'withdrawn'
+                            ? 'Withdrawn'
+                            : effectiveStatus === 'expired'
+                              ? 'Expired'
+                              : effectiveStatus === 'deleted'
+                                ? 'Deleted'
+                                : 'Waiting';
                     const badgeTone =
-                      live?.status === 'submitted'
+                      effectiveStatus === 'submitted'
                         ? 'free'
-                        : live?.status === 'in_progress'
+                        : effectiveStatus === 'revoked' || effectiveStatus === 'expired'
                           ? 'caution'
                           : '';
+
+                    const targetObj = entry.hostSecret
+                      ? { mode: 'legacy', id: entry.hostSecret }
+                      : { mode: 'session', id: entry.invitationId };
+                    const openHref = entry.hostSecret
+                      ? `/host/#${entry.hostSecret}`
+                      : `/host/#inv:${entry.invitationId}`;
+
                     return (
                       <motion.div
-                        key={entry.hostSecret}
-                        className={`hb-card ${live?.status === 'submitted' ? 'amber' : ''}`}
+                        key={keyId}
+                        className={`hb-card ${effectiveStatus === 'submitted' ? 'amber' : ''}`}
                         whileHover={isEditing ? undefined : { y: -2 }}
                       >
                         {isEditing ? (
                           <form
                             onSubmit={(e) => {
                               e.preventDefault();
-                              saveEditingRecipient(entry.hostSecret, entry.playerToken);
+                              saveEditingRecipient(keyId);
                             }}
                           >
-                            <div className="hb-eyebrow">EDIT RECIPIENT DETAILS</div>
+                            <div className="hb-eyebrow">EDIT LOCAL NICKNAME</div>
                             <div className="hb-grid-2" style={{ gap: 10 }}>
                               <input
                                 type="text"
                                 className="hb-input hb-input-sans"
-                                placeholder="Recipient's name (e.g. Maya, Alex)"
+                                placeholder="Nickname (e.g. Maya, Alex)"
                                 maxLength={60}
                                 autoFocus
                                 value={editNameDraft}
@@ -1420,7 +1200,7 @@ export function HostApp() {
                               <input
                                 type="text"
                                 className="hb-input hb-input-sans"
-                                placeholder="Occasion or note (optional)"
+                                placeholder="Occasion note (optional)"
                                 maxLength={60}
                                 value={editOccasionDraft}
                                 onChange={(e) => setEditOccasionDraft(e.target.value)}
@@ -1434,7 +1214,7 @@ export function HostApp() {
                                 type="button"
                                 className="hb-btn-secondary"
                                 style={{ padding: '8px 14px', fontSize: 13 }}
-                                onClick={() => setEditingSecret('')}
+                                onClick={() => setEditingId('')}
                               >
                                 Cancel
                               </button>
@@ -1447,13 +1227,19 @@ export function HostApp() {
                                 <span className="hb-link-recipient">
                                   <User size={15} /> {displayName}
                                 </span>
-                                {entry.occasion && <span className="hb-pill">{entry.occasion}</span>}
                                 <span className={`hb-pill ${badgeTone}`}>{badgeText}</span>
+                                {entry.chosenGiftTitle && (
+                                  <span className="hb-pill free">Picked: {entry.chosenGiftTitle}</span>
+                                )}
+                                {entry.occasion && <span className="hb-pill">{entry.occasion}</span>}
                               </div>
                               <div style={{ fontSize: 12, color: 'var(--hb-muted)', fontFamily: "'JetBrains Mono', monospace", display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                                 <Clock size={12} />
-                                <span>Created {new Date(entry.createdAt).toLocaleString()}</span>
-                                {live?.verdict && <span>· {live.verdict}</span>}
+                                <span>Broke Club</span>
+                                <span>· {formatExpiryShort(live?.expiresAt || entry.expiresAt)}</span>
+                                {entry.budgetMaxInr && (
+                                  <span>· Cap ₹{entry.budgetMaxInr.toLocaleString('en-IN')}</span>
+                                )}
                               </div>
                             </div>
 
@@ -1463,30 +1249,39 @@ export function HostApp() {
                                 className="hb-btn-secondary"
                                 style={{ padding: '8px 12px', fontSize: 13 }}
                                 onClick={() => startEditingRecipient(entry)}
-                                title="Edit recipient name"
                               >
                                 <Pencil size={13} /> Rename
                               </button>
-                              {live?.status !== 'deleted' && (
-                                <button
-                                  type="button"
-                                  className="hb-btn-secondary"
-                                  style={{ padding: '8px 12px', fontSize: 13 }}
-                                  onClick={() => copySavedPlayerLink(entry)}
-                                >
-                                  {copiedLinkSecret === entry.hostSecret ? <Check size={13} /> : <Copy size={13} />}
-                                  {copiedLinkSecret === entry.hostSecret ? 'Copied' : 'Copy quiz link'}
-                                </button>
+                              {effectiveStatus === 'waiting' && (
+                                <>
+                                  <button
+                                    type="button"
+                                    className="hb-btn-secondary"
+                                    style={{ padding: '8px 12px', fontSize: 13 }}
+                                    onClick={() => copySavedPlayerLink(entry)}
+                                  >
+                                    {copiedLinkId === keyId ? <Check size={13} /> : <Copy size={13} />}
+                                    {copiedLinkId === keyId ? 'Copied' : 'Copy link'}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="hb-btn-secondary"
+                                    style={{ padding: '8px 12px', fontSize: 13 }}
+                                    onClick={() => handleRevoke(targetObj, { createReplacement: true })}
+                                  >
+                                    <XCircle size={13} /> Replace link
+                                  </button>
+                                </>
                               )}
                               <button
                                 type="button"
                                 className="hb-btn-primary"
                                 style={{ padding: '9px 18px', fontSize: 14 }}
                                 onClick={() => {
-                                  window.location.href = `/host/#${entry.hostSecret}`;
+                                  window.location.href = openHref;
                                 }}
                               >
-                                {live?.status === 'submitted' ? 'View gift guide →' : 'Open progress →'}
+                                {effectiveStatus === 'submitted' ? 'Open shortlist →' : 'Open report →'}
                               </button>
                             </div>
                           </div>
@@ -1507,16 +1302,16 @@ export function HostApp() {
               >
                 <div className="hb-card danger">
                   <span className="hb-eyebrow">
-                    <ShieldAlert size={13} /> INVALID HOST LINK
+                    <ShieldAlert size={13} /> INVALID REPORT LINK
                   </span>
                   <h2 style={{ fontFamily: "'Playfair Display', serif", margin: '4px 0 8px' }}>
-                    This gift dossier URL looks incomplete
+                    This report URL looks incomplete
                   </h2>
                   <p style={{ color: 'var(--hb-muted)', marginBottom: 18 }}>
-                    Check your bookmark or create a fresh secret quiz link from Hintboxd.
+                    Check your saved bookmark or create a fresh gift link.
                   </p>
-                  <button type="button" className="hb-btn-primary" onClick={() => goStudio('discover')}>
-                    Create a new secret link →
+                  <button type="button" className="hb-btn-primary" onClick={openCreateModal}>
+                    Find a gift →
                   </button>
                 </div>
               </motion.main>
@@ -1530,17 +1325,17 @@ export function HostApp() {
                 animate={{ opacity: 1, y: 0 }}
               >
                 <div className={`hb-card ${error ? 'amber' : ''}`}>
-                  <span className="hb-eyebrow">{error ? 'NOT FOUND' : 'DELETED'}</span>
+                  <span className="hb-eyebrow">{error ? 'UNAVAILABLE' : 'DELETED'}</span>
                   <h2 style={{ fontFamily: "'Playfair Display', serif", margin: '4px 0 8px' }}>
-                    {error ? 'Gift dossier not found' : 'Gift dossier permanently deleted'}
+                    {error ? 'Report unavailable' : 'Report deleted everywhere'}
                   </h2>
                   <p style={{ color: 'var(--hb-muted)', marginBottom: 18 }}>
                     {error
                       ? error.message
-                      : 'The invitation and any shared answers were permanently removed from storage. (Receipts already copied locally by the player are unaffected.)'}
+                      : 'The invitation and any shared answers were permanently removed from the server and this device.'}
                   </p>
-                  <button type="button" className="hb-btn-primary" onClick={() => goStudio('discover')}>
-                    Create a new secret link →
+                  <button type="button" className="hb-btn-primary" onClick={openCreateModal}>
+                    Find another gift →
                   </button>
                 </div>
               </motion.main>
@@ -1573,30 +1368,27 @@ export function HostApp() {
                       onClick={() => refreshResults()}
                     >
                       <RefreshCw size={15} />
-                      {loadingReport ? 'Checking…' : 'Refresh results'}
+                      {loadingReport ? 'Checking…' : 'Refresh'}
                     </motion.button>
                   </div>
                 </div>
 
-                {/* Recipient Name Header Banner inside Dossier */}
+                {/* Recipient Name Header Banner */}
                 <div className="hb-card hb-recipient-banner">
-                  {editingSecret === hostSecret ? (
+                  {editingId === activeTarget.id ? (
                     <form
                       onSubmit={(e) => {
                         e.preventDefault();
-                        saveEditingRecipient(
-                          hostSecret,
-                          playerUrl.includes('#') ? playerUrl.split('#')[1] : '',
-                        );
+                        saveEditingRecipient(activeTarget.id);
                       }}
                       style={{ width: '100%' }}
                     >
-                      <div className="hb-eyebrow">NAME THIS RECIPIENT (SAVED LOCALLY)</div>
+                      <div className="hb-eyebrow">EDIT LOCAL NICKNAME</div>
                       <div className="hb-grid-2" style={{ gap: 10 }}>
                         <input
                           type="text"
                           className="hb-input hb-input-sans"
-                          placeholder="Recipient's name (e.g. Maya, Alex)"
+                          placeholder="Nickname (e.g. Maya, Alex)"
                           maxLength={60}
                           autoFocus
                           value={editNameDraft}
@@ -1605,7 +1397,7 @@ export function HostApp() {
                         <input
                           type="text"
                           className="hb-input hb-input-sans"
-                          placeholder="Occasion or note (optional)"
+                          placeholder="Occasion note (optional)"
                           maxLength={60}
                           value={editOccasionDraft}
                           onChange={(e) => setEditOccasionDraft(e.target.value)}
@@ -1619,7 +1411,7 @@ export function HostApp() {
                           type="button"
                           className="hb-btn-secondary"
                           style={{ padding: '8px 14px', fontSize: 13 }}
-                          onClick={() => setEditingSecret('')}
+                          onClick={() => setEditingId('')}
                         >
                           Cancel
                         </button>
@@ -1629,7 +1421,7 @@ export function HostApp() {
                     <>
                       <div>
                         <span className="hb-eyebrow" style={{ marginBottom: 4 }}>
-                          <User size={12} /> GIFT DOSSIER FOR
+                          <User size={12} /> GIFT REPORT FOR
                         </span>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
                           <h1 style={{ fontFamily: "'Playfair Display', serif", fontSize: 'clamp(22px, 3.2vw, 30px)', margin: 0 }}>
@@ -1637,6 +1429,9 @@ export function HostApp() {
                           </h1>
                           {activeSavedEntry?.occasion && (
                             <span className="hb-pill">{activeSavedEntry.occasion}</span>
+                          )}
+                          {record?.expiresAt && (
+                            <span className="hb-pill">{formatExpiryShort(record.expiresAt)}</span>
                           )}
                         </div>
                       </div>
@@ -1646,96 +1441,134 @@ export function HostApp() {
                         style={{ padding: '8px 14px', fontSize: 13 }}
                         onClick={() =>
                           startEditingRecipient(
-                            activeSavedEntry || { hostSecret, recipientName: '', occasion: '' },
+                            activeSavedEntry || {
+                              invitationId: activeTarget.mode === 'session' ? activeTarget.id : '',
+                              hostSecret: activeTarget.mode === 'legacy' ? activeTarget.id : '',
+                              recipientName: '',
+                              occasion: '',
+                            },
                           )
                         }
                       >
-                        <Pencil size={13} /> {activeSavedEntry?.recipientName ? 'Edit name' : 'Add recipient name'}
+                        <Pencil size={13} /> {activeSavedEntry?.recipientName ? 'Edit name' : 'Add nickname'}
                       </button>
                     </>
                   )}
                 </div>
 
-                {/* Two Distinct Link Cards */}
+                {/* When Submitted, put the 1-Decision Shortlist RIGHT AT THE TOP (mobile first viewport!) */}
+                {record?.answers ? renderReportBody() : null}
+
+                {/* Share & Guest Access Controls */}
                 <div className="hb-grid-2">
                   <div className="hb-card">
-                    <span className="hb-eyebrow">1 · SEND THIS DECOY QUIZ LINK</span>
+                    <span className="hb-eyebrow">1 · SEND ONLY THIS QUIZ LINK</span>
                     <input
                       id="player-link"
                       className="hb-input"
                       type="text"
                       readOnly
                       value={playerUrl}
-                      aria-label="Player challenge link"
+                      aria-label="Player quiz link"
                       onFocus={(e) => e.target.select()}
                     />
                     <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                       <motion.button
                         type="button"
                         className="hb-btn-primary"
-                        style={{ flex: 1, padding: '11px 16px', fontSize: 14 }}
+                        style={{ flex: 1, padding: '11px 14px', fontSize: 14 }}
                         whileTap={{ scale: 0.96 }}
+                        onClick={handleNativeShare}
+                      >
+                        <Share2 size={15} /> {shareFeedback || 'Share quiz'}
+                      </motion.button>
+                      <button
+                        type="button"
+                        className="hb-btn-secondary"
+                        style={{ padding: '11px 14px', fontSize: 14 }}
                         onClick={copyPlayer}
                       >
-                        {copiedPlayer ? <Check size={16} /> : <Copy size={16} />}
-                        {copiedPlayer ? 'Player link copied' : 'Copy player link'}
-                      </motion.button>
+                        {copiedPlayer ? <Check size={15} /> : <Copy size={15} />}
+                        {copiedPlayer ? 'Copied' : 'Copy link'}
+                      </button>
                       <a
                         href={playerUrl}
                         target="_blank"
                         rel="noreferrer"
                         className="hb-btn-secondary"
                         style={{ padding: '11px 12px' }}
-                        title="Preview decoy quiz in new tab"
+                        title="Open QuizPop link in new tab"
                       >
                         <ExternalLink size={15} />
                       </a>
                     </div>
                     <CopyFallbackBox text={playerFallback} />
                     <p style={{ margin: '10px 0 0', fontSize: 12, color: 'var(--hb-muted)' }}>
-                      Opens on <strong>QuizPop!</strong> (a bright BuzzFeed-style quiz with zero mention of Hintboxd or gifts). Suggested message: “yo, lemme know what you get in this 😂”
+                      Suggested text: <em>“{primaryQuiz.sharePrompt}”</em> (includes only the QuizPop! link).
                     </p>
                   </div>
 
                   <div className="hb-card amber">
                     <span className="hb-eyebrow">
-                      <KeyRound size={12} /> 2 · KEEP THIS PRIVATE GIFT DOSSIER LINK
+                      <KeyRound size={12} /> 2 · KEEP YOUR REPORT ACCESSIBLE
                     </span>
-                    <p style={{ margin: '8px 0 12px', fontSize: 13, color: 'var(--hb-muted)' }}>
-                      Bookmark this private URL. Anyone with this link can view or delete the unwrapped gift clues — losing it means losing access.
+                    <p style={{ margin: '8px 0 10px', fontSize: 13, color: 'var(--hb-muted)', lineHeight: 1.5 }}>
+                      <strong>Keep my report on this device:</strong> saved automatically in this browser’s guest session & My links. Clearing browser data loses guest access.
                     </p>
-                    <motion.button
+                    <button
                       type="button"
                       className="hb-btn-secondary"
                       style={{ width: '100%' }}
-                      whileTap={{ scale: 0.97 }}
                       onClick={copyHost}
                     >
-                      {copiedHost ? <Check size={16} /> : <Copy size={16} />}
-                      {copiedHost ? 'Private host link copied' : 'Copy private host link (keep secret)'}
-                    </motion.button>
+                      {copiedHost ? <Check size={15} /> : <Copy size={15} />}
+                      {copiedHost ? 'Report link copied' : 'Copy private report link'}
+                    </button>
                     <CopyFallbackBox text={hostFallback} />
+                    <p style={{ margin: '8px 0 0', fontSize: 11.5, color: 'var(--hb-muted)' }}>
+                      Optional cross-device login sync is hidden until managed OIDC is enabled.
+                    </p>
                   </div>
                 </div>
 
-                {renderReport()}
+                {/* If still Waiting / Revoked / Expired, render status below share controls */}
+                {!record?.answers ? renderReportBody() : null}
 
-                <div className="hb-card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-                  <div>
-                    <div style={{ fontWeight: 700, fontSize: 14 }}>Picked the gift?</div>
-                    <div style={{ fontSize: 12, color: 'var(--hb-muted)' }}>
-                      Permanently erases this invitation and any submitted answers from storage.
-                    </div>
+                {/* Revoke / Forget on Device / Delete Everywhere Controls */}
+                <div className="hb-card">
+                  <div className="hb-eyebrow">MANAGE LINK & PRIVACY</div>
+                  <p style={{ margin: '0 0 14px', fontSize: 13, color: 'var(--hb-muted)' }}>
+                    <strong>Forget on this device</strong> removes the bookmark from My links here only.{' '}
+                    <strong>Delete report everywhere</strong> permanently erases the invitation and shared answers from the server.
+                  </p>
+                  <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+                    {record?.status === 'waiting' && (
+                      <button
+                        type="button"
+                        className="hb-btn-secondary"
+                        disabled={busy}
+                        onClick={() => handleRevoke(activeTarget, { createReplacement: true })}
+                      >
+                        <XCircle size={15} /> Revoke & replace link
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className="hb-btn-secondary"
+                      disabled={busy}
+                      onClick={() => handleForgetOnDevice(activeTarget.id)}
+                    >
+                      Forget on this device
+                    </button>
+                    <button
+                      type="button"
+                      className="hb-btn-danger"
+                      disabled={busy}
+                      onClick={handleDeleteEverywhere}
+                    >
+                      <Trash2 size={15} /> {busy ? 'Deleting…' : 'Delete report everywhere'}
+                    </button>
                   </div>
-                  <motion.button
-                    type="button"
-                    className="hb-btn-danger"
-                    disabled={busy}
-                    whileTap={{ scale: 0.96 }}
-                    onClick={handleDelete}
-                  >
-                    <Trash2 size={15} /> {busy ? 'Deleting…' : 'Delete challenge & answers'}
-                  </motion.button>
                 </div>
               </motion.main>
             )}
@@ -1749,7 +1582,7 @@ export function HostApp() {
           <PreviewModal
             challenge={previewChallenge}
             onClose={() => setPreviewChallenge(null)}
-            actionLabel={busy ? 'Creating…' : 'Create secret Broke Club link →'}
+            actionLabel={busy ? 'Creating…' : 'Find a gift →'}
             onAction={() => {
               setPreviewChallenge(null);
               openCreateModal();

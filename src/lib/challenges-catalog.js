@@ -1,49 +1,26 @@
-// Hintboxd disguise-quiz catalog (used ONLY on Hintboxd host/studio pages, never on /play.html).
-// Max 20 questions per quiz (15 preferred). Only Broke Club (v2) is playable right now.
+// Hintboxd host-only disguise-quiz catalog (NEVER imported by /play.html).
+// Public quiz metadata comes from quiz-registry.js; host gift descriptions live strictly here.
+
+import { ACTIVE_QUIZ_ID, ACTIVE_QUIZ_VERSION, QUIZ_REGISTRY } from './quiz-registry.js';
+
+const BROKE_CLUB_PUBLIC = QUIZ_REGISTRY['broke-club/2'];
+
+export const DEFAULT_QUIZ_ID = ACTIVE_QUIZ_ID;
 
 export const CHALLENGES = Object.freeze([
   {
-    id: 'night-shift',
-    title: 'Night Shift',
-    tagline: '3 AM city chaos. Can they survive until sunrise?',
-    meta: '15 questions · 2 min disguise',
-    poster: '/posters/night-shift.jpg',
-    accent: '#7a8fe8',
-    playable: false,
-    badge: 'Coming soon',
-    disguise: 'A late-night city survival quiz with chaotic 3 AM detours.',
-    uncovers: ['Late-night snacks', 'Ambient lighting', 'Cosy comforts', 'Solo hobbies'],
-    samplePrompts: [
-      'A stray cat leads you into an all-night diner. Order first.',
-      'The last train skips your station. Plan B?',
-    ],
-  },
-  {
-    id: 'aura-check',
-    title: 'Aura Check',
-    tagline: 'Every micro-decision earns or destroys social aura.',
-    meta: '15 questions · 2 min disguise',
-    poster: '/posters/aura-check.jpg',
-    accent: '#d95878',
-    playable: false,
-    badge: 'Coming soon',
-    disguise: 'A cheeky social-status quiz about awkward moments and quiet flexes.',
-    uncovers: ['Personal style', 'Fragrances', 'Accessories', 'Aesthetic vibe'],
-    samplePrompts: [
-      'You wave back at someone waving at the person behind you. Recover.',
-      'Group photo drops and only you blinked. Next move?',
-    ],
-  },
-  {
     id: 'broke-club',
-    title: 'Broke Club',
-    tagline: '$10 Million. How fast can they go broke?',
-    meta: '15 visual questions · 2 min disguise',
+    title: BROKE_CLUB_PUBLIC.title,
+    tagline: BROKE_CLUB_PUBLIC.publicSubtitle,
+    sharePrompt: BROKE_CLUB_PUBLIC.sharePrompt,
+    meta: BROKE_CLUB_PUBLIC.durationLabel,
     poster: '/posters/broke-club.jpg',
     accent: '#ea7256',
     playable: true,
-    version: 2,
-    badge: 'Ready to send · v2',
+    version: ACTIVE_QUIZ_VERSION,
+    badge: 'Ready · v2',
+    categoryGroup: 'Everyday interests',
+    clueLine: 'Uncovers everyday interests across music, photography, cosy evenings, style, food, tech, and outings.',
     disguise: 'A playful $10M visual spending quiz on QuizPop! with image cards and personality verdicts.',
     uncovers: [
       'Music',
@@ -57,8 +34,43 @@ export const CHALLENGES = Object.freeze([
     ],
     samplePrompts: [
       'Your bank app suddenly shows $10,000,000. What is your very first move?',
-      'Pick one free sponsor drop delivered to your doorstep today.',
-      'Your luggage vanishes at the airport. What do you replace first?',
+      'Your one free sponsor drop arrives at your doorstep today. Pick yours.',
+      'Your luggage vanishes at the airport. What do you replace first with VIP delivery?',
+    ],
+  },
+  {
+    id: 'aura-check',
+    title: 'Aura Check',
+    tagline: 'Every micro-decision earns or destroys social aura.',
+    meta: '15 questions · 2 min disguise',
+    poster: '/posters/aura-check.jpg',
+    accent: '#d95878',
+    playable: false,
+    badge: 'Coming soon',
+    categoryGroup: 'Style & accessories',
+    clueLine: 'Designed to uncover jewellery, fragrance notes, colour palettes, and everyday aesthetic picks.',
+    disguise: 'A cheeky social-status quiz about awkward moments and quiet flexes.',
+    uncovers: ['Personal style', 'Fragrances', 'Accessories', 'Aesthetic vibe'],
+    samplePrompts: [
+      'You wave back at someone waving at the person behind you. Recover.',
+      'Group photo drops and only you blinked. Next move?',
+    ],
+  },
+  {
+    id: 'night-shift',
+    title: 'Night Shift',
+    tagline: '3 AM city chaos. Can they survive until sunrise?',
+    meta: '15 questions · 2 min disguise',
+    poster: '/posters/night-shift.jpg',
+    accent: '#7a8fe8',
+    playable: false,
+    badge: 'Coming soon',
+    clueLine: 'Planned for late-night snacks, ambient room lighting, and solo comforts.',
+    disguise: 'A late-night city survival quiz with chaotic 3 AM detours.',
+    uncovers: ['Late-night snacks', 'Ambient lighting', 'Cosy comforts', 'Solo hobbies'],
+    samplePrompts: [
+      'A stray cat leads you into an all-night diner. Order first.',
+      'The last train skips your station. Plan B?',
     ],
   },
   {
@@ -70,6 +82,7 @@ export const CHALLENGES = Object.freeze([
     accent: '#57b89c',
     playable: false,
     badge: 'Coming soon',
+    clueLine: 'Planned for everyday carry, travel gear, and practical problem-solvers.',
     disguise: 'A tongue-in-cheek end-of-the-world packing & survival game.',
     uncovers: ['Everyday carry', 'Outdoors & travel', 'Practical gear', 'Comfort essentials'],
     samplePrompts: [
@@ -86,6 +99,7 @@ export const CHALLENGES = Object.freeze([
     accent: '#e85d68',
     playable: false,
     badge: 'Coming soon',
+    clueLine: 'Planned for books, cinema, music taste, and sentimental keepsakes.',
     disguise: 'A dramatic movie-protagonist personality quiz.',
     uncovers: ['Books & film', 'Music taste', 'Dream outings', 'Sentimental keepsakes'],
     samplePrompts: [
@@ -95,4 +109,10 @@ export const CHALLENGES = Object.freeze([
   },
 ]);
 
-export const DEFAULT_CHALLENGE_INDEX = 2; // Broke Club centered
+export function getActiveChallenges() {
+  return CHALLENGES.filter((c) => c.playable);
+}
+
+export function getChallengeById(id) {
+  return CHALLENGES.find((c) => c.id === id) || CHALLENGES.find((c) => c.id === DEFAULT_QUIZ_ID) || CHALLENGES[0];
+}

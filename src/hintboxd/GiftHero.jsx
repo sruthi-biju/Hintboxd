@@ -2,7 +2,6 @@ import React, { useEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import { ArrowRight, BookOpen, ChevronsDown, Gift } from 'lucide-react';
 
-// Champagne gold, warm gift-tag cream, ribbon coral, wax-seal rose, fairy-light lavender
 const PALETTE = ['#fdf6ea', '#f4c977', '#ea7256', '#d95878', '#b89eff'];
 
 export function GiftHero({ onCreateNow, onOpenTutorial, onScrollDecks, busy }) {
@@ -88,7 +87,7 @@ export function GiftHero({ onCreateNow, onOpenTutorial, onScrollDecks, busy }) {
       }
       particles = next;
 
-      sparkles = Array.from({ length: 44 }, () => ({
+      sparkles = Array.from({ length: 40 }, () => ({
         x: Math.random() * width,
         y: Math.random() * height,
         vx: (Math.random() - 0.5) * 0.3,
@@ -252,7 +251,7 @@ export function GiftHero({ onCreateNow, onOpenTutorial, onScrollDecks, busy }) {
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.5, delay: 0.14 }}
         >
-          Hintboxd is a gift discovery platform disguised as fun, shareable quizzes — helping you secretly figure out what someone actually wants without spoiling the surprise.
+          Send a quick quiz. Get up to three ideas from the choices they share — a gift discovery platform disguised as fun, shareable quizzes.
         </motion.p>
 
         <motion.div
@@ -269,7 +268,7 @@ export function GiftHero({ onCreateNow, onOpenTutorial, onScrollDecks, busy }) {
             whileTap={{ scale: 0.96 }}
             onClick={onCreateNow}
           >
-            {busy ? 'Wrapping secret link…' : 'Create a secret quiz link'} <ArrowRight size={17} />
+            <Gift size={17} /> {busy ? 'Creating link…' : 'Find a gift'} <ArrowRight size={17} />
           </motion.button>
           <motion.button
             type="button"
@@ -288,10 +287,10 @@ export function GiftHero({ onCreateNow, onOpenTutorial, onScrollDecks, busy }) {
           onClick={onScrollDecks}
           animate={{ y: [0, 6, 0] }}
           transition={{ repeat: Infinity, duration: 2.1, ease: 'easeInOut' }}
-          aria-label="Scroll down to pick a disguise quiz"
+          aria-label="Scroll down to see ready quiz"
         >
           <ChevronsDown size={22} />
-          <span>Pick a disguise</span>
+          <span>See ready quiz</span>
         </motion.button>
       </div>
     </section>

@@ -16,78 +16,78 @@ import {
 } from 'lucide-react';
 import { copyTextWithFallback } from '../lib/client-utils.js';
 
-const SUGGESTED_INVITE = 'yo, lemme know what you get in this 😂';
+const SUGGESTED_INVITE = '$10M and zero supervision. How long do you last?';
 
 const TUTORIAL_STEPS = [
   {
     num: '01',
-    short: 'Create a disguise',
-    eyebrow: 'STEP 01 · PICK YOUR DECOY',
-    title: 'Mint a one-person secret link',
-    body: 'Pick any disguise quiz from the Hintboxd library and click Create. We generate two separate cryptographic links: a public player link to send to your loved one, and a private host dossier URL just for you.',
+    short: 'Create link',
+    eyebrow: 'STEP 01 · UNDER A MINUTE',
+    title: 'Pick a quiz & optional INR budget',
+    body: 'Click Find a gift, add an optional local nickname and INR budget cap (₹500 to ₹5,000 or Flexible), and create a unique invitation link. No contact details or accounts are needed.',
     bullets: [
-      'Create one fresh link per person (and a separate one if you want to try the quiz yourself).',
-      'Bookmark your private host URL right away — no account or password required.',
-      'Your host secret never leaves your URL fragment and can never be guessed from the player link.',
+      'Nicknames and budget caps stay strictly on your device — never sent to the server.',
+      'Your guest session cookie keeps your private report accessible in My links.',
+      'Links automatically expire 30 days after creation.',
     ],
-    visualTag: 'TWO SEPARATE LINKS',
+    visualTag: 'TWO SEPARATE SURFACES',
     visualLines: [
-      { label: 'Send to them', value: '/play.html#a8f2… (Decoy quiz link)', tone: 'rose' },
-      { label: 'Keep private', value: '/host/#91c4… (Your Gift Guide Dossier)', tone: 'gold' },
+      { label: 'Send to recipient', value: 'QuizPop! link (game only, zero gift copy)', tone: 'rose' },
+      { label: 'Keep private', value: 'Hintboxd report in My links (session-protected)', tone: 'gold' },
     ],
   },
   {
     num: '02',
-    short: 'Send the decoy',
-    eyebrow: 'STEP 02 · KEEP THE SURPRISE',
-    title: 'They land on a completely different website',
-    body: 'When they open the player link, they never see Hintboxd. They land on QuizPop! — a bright, playful BuzzFeed-style quiz site with zero gift copy, zero wishlists, and zero suspicion.',
+    short: 'Share quiz',
+    eyebrow: 'STEP 02 · SURPRISE PROTECTED',
+    title: 'They play an independent QuizPop! challenge',
+    body: 'Opening your link takes them to QuizPop! — a bright, standalone visual quiz. No Hintboxd branding, no gift prompts, and zero pre-consent progress pings leave their browser while they play.',
     bullets: [
-      'Drop it casually in chat like any fun quiz you want to compare results on.',
-      'Even if they inspect the page, there is zero mention of Hintboxd or gift clues anywhere in the player bundle.',
-      'No typing, sign-up, or awkward personal questions — just quick, entertaining tap choices.',
+      'Share just the quiz link with a casual challenge line.',
+      'No sign-in, typing, or personal questions — 15 quick image taps in ~2 minutes.',
+      'Under-18 or local-only mode keeps every run completely offline on their device.',
     ],
     visualTag: 'WHAT THEY EXPERIENCE',
     visualLines: [
-      { label: 'Site look', value: 'QuizPop! · Bright pop-quiz magazine', tone: 'rose' },
-      { label: 'Experience', value: 'Fast, funny hypothetical choices & playful reactions', tone: 'gold' },
-      { label: 'Gift mention', value: 'None — 0% surprise leakage', tone: 'mint' },
+      { label: 'Site look', value: 'Broke Club · QuizPop (bright visual quiz)', tone: 'rose' },
+      { label: 'Prompt', value: '“Can you make $10M last longer than me?”', tone: 'gold' },
+      { label: 'Surprise risk', value: 'Zero Hintboxd or gift references in player bundle', tone: 'mint' },
     ],
     showInviteHelper: true,
   },
   {
     num: '03',
-    short: 'Get my result',
-    eyebrow: 'STEP 03 · LIVE PROGRESS & UNLOCK',
-    title: 'When they tap “Get my result”, your gift guide unlocks',
-    body: 'Track every stage live on your private Hintboxd page — from Link shared to Quizzing in process. The moment they tap “Get my result”, they see their fun personality portrait and your private dossier generates their gift recommendations.',
+    short: 'Opt-in share',
+    eyebrow: 'STEP 03 · BUILT ON CONSENT',
+    title: 'Full result first — sharing is always optional',
+    body: 'As soon as they finish, they see their full personality verdict locally. Below it, Share choices and Keep private sit with equal prominence, plus a clear expiry date and a private Withdraw control if they change their mind.',
     bullets: [
-      'Live 4-stage tracker shows: Link shared → Quizzing in process → Results given → Get your gift recommendations.',
-      'Plain-language note explains that tapping reveals their result and shares their quiz choices with whoever sent the link.',
-      'Each invite records at most one submission — retakes never overwrite their original answers.',
+      'Verdicts are never locked behind sharing.',
+      'If they tap Keep private, nothing leaves their device and your report stays on Waiting.',
+      'If they share, they can withdraw their submission cleanly with their private receipt.',
     ],
-    visualTag: 'LIVE STATUS TRACKER',
+    visualTag: 'CONSENT & CONTROL',
     visualLines: [
-      { label: 'While playing', value: 'Link shared → Quizzing in process', tone: 'gold' },
-      { label: 'On “Get my result”', value: 'Results given → Get your gift recommendations', tone: 'mint' },
+      { label: 'Result first', value: 'Verdict, score & roast visible locally immediately', tone: 'mint' },
+      { label: 'Equal choice', value: 'Share choices  ·  Keep private', tone: 'gold' },
     ],
   },
   {
     num: '04',
-    short: 'Unwrap gift guide',
-    eyebrow: 'STEP 04 · PICK A THOUGHTFUL GIFT',
-    title: 'Get a complete beginner-friendly gift picking guide',
-    body: 'Open your private host link and tap Refresh results. Hintboxd turns their answers into a full gift-picking guide: personality archetype, ranked interest predictions, budget-tiered gift ideas, ready-made bundle combos, colour & style cues, and what to check before buying.',
+    short: 'Pick one gift',
+    eyebrow: 'STEP 04 · ONE SHORTLIST',
+    title: 'Pick from up to three INR-fitted ideas',
+    body: 'Open your report in My links to see one strongest gift idea first plus up to two distinct alternatives — each with an INR estimate range, a short reason drawn from their actual choices, and a collapsed Why these? breakdown.',
     bullets: [
-      'Every prediction links directly back to the exact quiz choices behind it.',
-      'Flags competing explanations (e.g., strategy picks vs. true preferences) and practical checks like avoiding duplicates.',
-      'Once you have picked the gift, delete the dossier permanently in one click.',
+      'Tap I’ll pick this to save your choice on this device, or Replace any single slot (Already owns, Too expensive, Wrong taste).',
+      'Adjust your INR budget cap anytime without affecting quiz scores.',
+      'Delete the report everywhere in one click once you have picked the gift.',
     ],
-    visualTag: 'INSIDE YOUR GIFT GUIDE',
+    visualTag: 'EXAMPLE ₹1,000 SHORTLIST',
     visualLines: [
-      { label: 'Personality & vibe', value: 'Gifting archetype, colour direction & wrapping tips', tone: 'gold' },
-      { label: 'Ranked predictions', value: 'Small, mid-range, statement & experience gift tiers', tone: 'mint' },
-      { label: 'Ready combos', value: 'Curated bundle recipes + beginner pre-buy checklist', tone: 'rose' },
+      { label: 'Strongest idea', value: 'Make a pocket memory album · ₹350–₹700 estimate', tone: 'mint' },
+      { label: 'Reason', value: 'They chose a film camera and a golden-hour picnic', tone: 'gold' },
+      { label: 'One check', value: 'Confirm you have 6–8 crisp shared photos to print', tone: 'rose' },
     ],
   },
 ];
@@ -117,13 +117,13 @@ export function HowItWorksTutorial({ onCreateNow, onOpenDecks, busy }) {
     >
       <div className="hb-section-head">
         <span className="hb-eyebrow">
-          <Sparkles size={13} /> INTERACTIVE WALKTHROUGH
+          <Sparkles size={13} /> HOW IT WORKS
         </span>
         <h1 className="hb-title" style={{ marginTop: 6 }}>
-          How Hintboxd works
+          Send a quiz. Pick a gift in under a minute.
         </h1>
         <p className="hb-section-sub">
-          Four simple steps to secretly uncover what your loved one actually wants — disguised as a fun quiz they will genuinely enjoy playing.
+          Four transparent steps that keep the surprise intact for the giver and respect privacy for the player.
         </p>
       </div>
 
@@ -176,7 +176,7 @@ export function HowItWorksTutorial({ onCreateNow, onOpenDecks, busy }) {
               {step.showInviteHelper && (
                 <div className="hb-invite-box">
                   <div className="hb-eyebrow" style={{ marginBottom: 6 }}>
-                    <MessageCircle size={12} /> READY-TO-SEND INVITE IDEA
+                    <MessageCircle size={12} /> EXAMPLE INVITATION MESSAGE
                   </div>
                   <p style={{ margin: '0 0 10px', fontSize: 13.5, fontStyle: 'italic', color: 'var(--hb-cream)' }}>
                     “{SUGGESTED_INVITE}”
@@ -188,7 +188,7 @@ export function HowItWorksTutorial({ onCreateNow, onOpenDecks, busy }) {
                     onClick={handleCopyInvite}
                   >
                     {copiedInvite ? <Check size={14} /> : <Copy size={14} />}
-                    {copiedInvite ? 'Copied invite message' : 'Copy suggested text'}
+                    {copiedInvite ? 'Copied invite text' : 'Copy text'}
                   </button>
                 </div>
               )}
@@ -257,7 +257,7 @@ export function HowItWorksTutorial({ onCreateNow, onOpenDecks, busy }) {
               whileTap={{ scale: 0.96 }}
               onClick={onCreateNow}
             >
-              <Gift size={15} /> {busy ? 'Creating…' : 'Create secret quiz link'}
+              <Gift size={15} /> {busy ? 'Creating…' : 'Find a gift'}
             </motion.button>
           )}
         </div>
@@ -266,23 +266,23 @@ export function HowItWorksTutorial({ onCreateNow, onOpenDecks, busy }) {
       <div className="hb-rules-grid">
         <div className="hb-rule-card">
           <EyeOff size={18} />
-          <h3>Complete disguise</h3>
-          <p>The player link opens QuizPop! with its own design, wording, and bundle — never referencing Hintboxd.</p>
+          <h3>Separate QuizPop! flow</h3>
+          <p>Players never see Hintboxd, budgets, or gift ideas — even on error or exit screens.</p>
         </div>
         <div className="hb-rule-card">
           <KeyRound size={18} />
-          <h3>Private host key</h3>
-          <p>Only your bookmarked host URL can read or delete clues. Player tokens cannot access your report.</p>
+          <h3>Session-scoped reports</h3>
+          <p>HttpOnly guest sessions isolate your reports; player links can never read host data.</p>
         </div>
         <div className="hb-rule-card">
           <Lock size={18} />
-          <h3>Consent-first sharing</h3>
-          <p>Nothing leaves their device unless they deliberately choose to share their choices at the end.</p>
+          <h3>Consent & withdrawal</h3>
+          <p>Sharing is strictly opt-in after seeing results, with immediate player withdrawal.</p>
         </div>
         <div className="hb-rule-card">
           <Trash2 size={18} />
-          <h3>Clean up anytime</h3>
-          <p>Once you pick the perfect gift, wipe the challenge and all stored answers with one click.</p>
+          <h3>30-day auto-expiry</h3>
+          <p>Invitations expire automatically in 30 days, or delete everything immediately anytime.</p>
         </div>
       </div>
 
@@ -295,10 +295,10 @@ export function HowItWorksTutorial({ onCreateNow, onOpenDecks, busy }) {
           whileTap={{ scale: 0.96 }}
           onClick={onCreateNow}
         >
-          <Send size={16} /> {busy ? 'Creating secret link…' : 'Create your first secret quiz link'}
+          <Send size={16} /> {busy ? 'Creating…' : 'Find a gift'}
         </motion.button>
         <button type="button" className="hb-btn-secondary" onClick={onOpenDecks}>
-          Browse disguise decks
+          View quiz library
         </button>
       </div>
     </motion.main>

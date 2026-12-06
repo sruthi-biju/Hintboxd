@@ -1,22 +1,29 @@
 import React, { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { ArrowRight, Gift, Lock, User, X } from 'lucide-react';
+import { ArrowRight, Gift, Lock, User, Wallet, X } from 'lucide-react';
+import { BUDGET_OPTIONS } from '../lib/gift-engine.js';
 
 export function CreateLinkModal({ open, busy, error, onClose, onConfirm }) {
   const [recipientName, setRecipientName] = useState('');
   const [occasion, setOccasion] = useState('');
+  const [budgetMaxInr, setBudgetMaxInr] = useState(null); // null = Flexible
 
   useEffect(() => {
     if (open) {
       setRecipientName('');
       setOccasion('');
+      setBudgetMaxInr(null);
     }
   }, [open]);
 
   const handleSubmit = (e) => {
     e.preventDefault();
     if (busy) return;
-    onConfirm({ recipientName: recipientName.trim(), occasion: occasion.trim() });
+    onConfirm({
+      recipientName: recipientName.trim(),
+      occasion: occasion.trim(),
+      budgetMaxInr,
+    });
   };
 
   return (
@@ -42,7 +49,7 @@ export function CreateLinkModal({ open, busy, error, onClose, onConfirm }) {
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
               <span className="hb-eyebrow" style={{ marginBottom: 0 }}>
-                <Gift size={13} /> NEW SECRET QUIZ · BROKE CLUB
+                <Gift size={13} /> FIND A GIFT · BROKE CLUB
               </span>
               <button
                 type="button"
@@ -55,16 +62,16 @@ export function CreateLinkModal({ open, busy, error, onClose, onConfirm }) {
               </button>
             </div>
 
-            <h2 style={{ fontFamily: "'Playfair Display', serif", fontSize: 28, margin: '4px 0 6px' }}>
-              Who are you sending this to?
+            <h2 style={{ fontFamily: "'Playfair Display', serif", fontSize: 27, margin: '4px 0 6px' }}>
+              Create your private link
             </h2>
-            <p style={{ margin: '0 0 18px', fontSize: 14, color: 'var(--hb-muted)', lineHeight: 1.55 }}>
-              Add their name so you can easily find their progress and unwrapped gift clues later in <strong>My links</strong>.
+            <p style={{ margin: '0 0 16px', fontSize: 13.5, color: 'var(--hb-muted)', lineHeight: 1.55 }}>
+              Add an optional nickname and INR budget cap to filter gift ideas later. No contact details needed.
             </p>
 
             <form onSubmit={handleSubmit}>
               <label className="hb-field-label" htmlFor="recipient-name-input">
-                <User size={13} /> Recipient’s name (optional)
+                <User size={13} /> Nickname (optional · stays on this device)
               </label>
               <input
                 id="recipient-name-input"
@@ -78,24 +85,47 @@ export function CreateLinkModal({ open, busy, error, onClose, onConfirm }) {
                 disabled={busy}
               />
 
-              <label className="hb-field-label" htmlFor="recipient-occasion-input" style={{ marginTop: 10 }}>
-                Occasion or note (optional)
+              <label className="hb-field-label" htmlFor="recipient-occasion-input" style={{ marginTop: 8 }}>
+                Occasion note (optional)
               </label>
               <input
                 id="recipient-occasion-input"
                 type="text"
                 className="hb-input hb-input-sans"
-                placeholder="e.g. Birthday · Dec 30"
+                placeholder="e.g. Dec 30"
                 maxLength={60}
                 value={occasion}
                 onChange={(e) => setOccasion(e.target.value)}
                 disabled={busy}
               />
 
+              <div style={{ marginTop: 12 }}>
+                <span className="hb-field-label">
+                  <Wallet size={13} /> Gift budget cap (optional · editable later)
+                </span>
+                <div className="hb-budget-chips" role="group" aria-label="Optional INR budget">
+                  {BUDGET_OPTIONS.map((opt) => {
+                    const selected = budgetMaxInr === opt.maxInr;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        className={`hb-budget-chip ${selected ? 'active' : ''}`}
+                        aria-pressed={selected}
+                        disabled={busy}
+                        onClick={() => setBudgetMaxInr(opt.maxInr)}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
               <div className="hb-privacy-hint">
                 <Lock size={13} />
                 <span>
-                  Saved only in your browser’s <strong>My links</strong> — never sent to the server or shown on their QuizPop! link.
+                  Nickname and budget stay strictly on your device — never sent to the server or shown on QuizPop!. Link expires automatically in 30 days.
                 </span>
               </div>
 
@@ -103,7 +133,7 @@ export function CreateLinkModal({ open, busy, error, onClose, onConfirm }) {
                 <p style={{ color: '#ff9ba6', fontSize: 13.5, margin: '10px 0 0' }}>{error}</p>
               )}
 
-              <div style={{ display: 'flex', gap: 10, marginTop: 20, flexWrap: 'wrap' }}>
+              <div style={{ display: 'flex', gap: 10, marginTop: 18, flexWrap: 'wrap' }}>
                 <motion.button
                   type="submit"
                   className="hb-btn-primary"
@@ -112,7 +142,7 @@ export function CreateLinkModal({ open, busy, error, onClose, onConfirm }) {
                   whileHover={{ scale: 1.02 }}
                   whileTap={{ scale: 0.97 }}
                 >
-                  {busy ? 'Creating secret link…' : 'Create secret link'} <ArrowRight size={16} />
+                  {busy ? 'Creating link…' : 'Create link'} <ArrowRight size={16} />
                 </motion.button>
                 <button
                   type="button"

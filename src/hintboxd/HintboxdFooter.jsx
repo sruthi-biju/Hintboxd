@@ -29,11 +29,11 @@ export function HintboxdFooter({ onNavigateTab, onPreviewChallenge }) {
           <div className="hb-footer-brand">
             <HintboxdLogo onClick={scrollTop} />
             <p className="hb-footer-desc">
-              Hintboxd is a gift discovery platform disguised as fun, shareable quizzes — helping you secretly figure out what someone actually wants without spoiling the surprise.
+              Send a quick quiz. Get up to three gift ideas from the choices they share — without spoiling the surprise.
             </p>
             <div className="hb-footer-status">
               <span className="hb-status-dot" />
-              <span>Broke Club Disguise · v2 Live</span>
+              <span>Broke Club · v2 Live</span>
             </div>
           </div>
 
@@ -54,7 +54,7 @@ export function HintboxdFooter({ onNavigateTab, onPreviewChallenge }) {
               </li>
               <li>
                 <button type="button" className="hb-footer-link" onClick={() => scrollToSection('pick-challenge')}>
-                  Pick a disguise quiz
+                  Ready quiz
                 </button>
               </li>
               <li>
@@ -66,7 +66,7 @@ export function HintboxdFooter({ onNavigateTab, onPreviewChallenge }) {
                     scrollTop();
                   }}
                 >
-                  Disguise library
+                  Quiz library
                 </button>
               </li>
               <li>
@@ -78,14 +78,14 @@ export function HintboxdFooter({ onNavigateTab, onPreviewChallenge }) {
                     scrollTop();
                   }}
                 >
-                  My secret links
+                  My links
                 </button>
               </li>
             </ul>
           </div>
 
           <div className="hb-footer-col">
-            <h3 className="hb-footer-heading">Disguise Decks</h3>
+            <h3 className="hb-footer-heading">Quizzes</h3>
             <ul className="hb-footer-list">
               {CHALLENGES.map((item) => (
                 <li key={item.id}>
@@ -106,16 +106,16 @@ export function HintboxdFooter({ onNavigateTab, onPreviewChallenge }) {
             <h3 className="hb-footer-heading">Trust & Privacy</h3>
             <ul className="hb-footer-list hb-footer-notes">
               <li>
-                <Gift size={14} /> Separate BuzzFeed-style player site
+                <Gift size={14} /> Separate QuizPop! player experience
               </li>
               <li>
-                <ShieldCheck size={14} /> Zero accounts or wishlists required
+                <ShieldCheck size={14} /> Optional sharing + player withdrawal
               </li>
               <li>
-                <ShieldCheck size={14} /> Answers shared only if player consents
+                <ShieldCheck size={14} /> Automatic 30-day link expiry
               </li>
               <li>
-                <ShieldCheck size={14} /> One-click permanent report deletion
+                <ShieldCheck size={14} /> Delete report everywhere anytime
               </li>
             </ul>
           </div>
@@ -124,7 +124,6 @@ export function HintboxdFooter({ onNavigateTab, onPreviewChallenge }) {
         <div className="hb-footer-bottom">
           <span>© {new Date().getFullYear()} Hintboxd · Play first. Pick later.</span>
           <div className="hb-footer-bottom-right">
-            <span className="hb-footer-kbd">Tip: Use ← → arrows to browse disguise decks</span>
             <motion.button
               type="button"
               className="hb-back-top"
