@@ -13,7 +13,7 @@ test('Hintboxd V1.1 giver flow communicates Find a gift, shortlist controls, and
   const policies = fs.readFileSync('src/hintboxd/PoliciesView.jsx', 'utf8');
 
   assert.match(homeHtml, /Gift Discovery/i);
-  assert.match(hero, /Send a quick quiz\. Get up to three ideas from the choices they share/i);
+  assert.match(hero, /Explore our gift discovery platform disguised as a collection of fun, shareable quizzes/i);
   assert.match(hero, /Find a gift/);
   assert.match(loginModal, /Create account & continue/);
   assert.match(loginModal, /Privacy Policy/);

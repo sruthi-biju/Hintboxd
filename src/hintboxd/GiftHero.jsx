@@ -251,7 +251,7 @@ export function GiftHero({ onCreateNow, onOpenTutorial, onScrollDecks, busy }) {
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.5, delay: 0.14 }}
         >
-          Send a quick quiz. Get up to three ideas from the choices they share — a gift discovery platform disguised as fun, shareable quizzes.
+          Explore our gift discovery platform disguised as a collection of fun, shareable quizzes—helping you secretly figure out what someone actually wants without spoiling the surprise.
         </motion.p>
 
         <motion.div

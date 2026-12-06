@@ -1,6 +1,6 @@
 import React from 'react';
 import { motion } from 'framer-motion';
-import { ArrowUp, Gift, ShieldCheck } from 'lucide-react';
+import { ArrowUp, ShieldCheck } from 'lucide-react';
 import { CHALLENGES } from '../lib/challenges-catalog.js';
 import { HintboxdLogo } from './HintboxdLogo.jsx';
 
@@ -126,10 +126,6 @@ export function HintboxdFooter({ onNavigateTab, onPreviewChallenge, onOpenPolicy
                 </button>
               </li>
             </ul>
-            <p style={{ margin: '10px 0 0', fontSize: 12, color: 'var(--hb-muted)', lineHeight: 1.45 }}>
-              <Gift size={12} style={{ verticalAlign: '-2px', marginRight: 4 }} />
-              Separate QuizPop! player route · 30-day auto-expiry · Max 3 active links per account.
-            </p>
           </div>
         </div>
 
