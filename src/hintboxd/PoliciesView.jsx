@@ -63,7 +63,11 @@ export function PoliciesView({ activePolicy = 'privacy', onSelectPolicy, onBack 
 
             <h3>1. Who we are</h3>
             <p>
-              Hintboxd is a personal gift-discovery platform operated by the Hintboxd team (operator legal name and support contact to be published prior to public launch). Questions or privacy requests can be sent to the operator contact listed in our deployment notices.
+              Hintboxd is a personal gift-discovery platform operated by the Hintboxd team. For privacy questions, support, or data requests, contact{' '}
+              <a href="mailto:sruthi.biju@gmail.com" className="hb-inline-policy-link">
+                sruthi.biju@gmail.com
+              </a>
+              .
             </p>
 
             <h3>2. What personal data we collect</h3>
@@ -121,7 +125,7 @@ export function PoliciesView({ activePolicy = 'privacy', onSelectPolicy, onBack 
 
             <h3>1. Eligibility &amp; account responsibility</h3>
             <p>
-              You must be at least 18 years old to create a Hintboxd account and generate quiz links. You are responsible for keeping access to your email inbox secure and for signing out on shared devices.
+              You must be at least 18 years old to create a Hintboxd account and generate quiz links. You are responsible for keeping your password secure and for signing out on shared devices.
             </p>
 
             <h3>2. Active link limit (maximum 3 links)</h3>
@@ -174,7 +178,11 @@ export function PoliciesView({ activePolicy = 'privacy', onSelectPolicy, onBack 
 
             <h3>4. Reporting a security issue</h3>
             <p>
-              If you believe you have discovered a vulnerability, please avoid testing against other users’ accounts or real invitation tokens and report the issue privately to the site operator with steps to reproduce.
+              If you believe you have discovered a vulnerability, please avoid testing against other users’ accounts or real invitation tokens and report the issue privately to{' '}
+              <a href="mailto:sruthi.biju@gmail.com" className="hb-inline-policy-link">
+                sruthi.biju@gmail.com
+              </a>{' '}
+              with steps to reproduce.
             </p>
           </>
         )}
