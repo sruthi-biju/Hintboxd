@@ -94,6 +94,7 @@ export function PoliciesView({ activePolicy = 'privacy', onSelectPolicy, onBack 
             <h3>4. Data retention &amp; automatic expiry</h3>
             <ul>
               <li><strong>Quiz links &amp; shared answers:</strong> Expire automatically 30 days after creation. Revoked links and player-withdrawn answers are stripped of quiz choices immediately.</li>
+              <li><strong>Optional quiz feedback:</strong> If you send a star rating or comment, we store it separately to improve QuizPop!. The feedback does not include your quiz choices, score, or invitation. Please leave out names and contact details.</li>
               <li><strong>Sign-in sessions:</strong> Valid for up to 30 days unless you sign out earlier or change your password.</li>
               <li><strong>Account records:</strong> Retained while your account is active and erased immediately when you use <strong>Delete my account &amp; all links</strong>.</li>
             </ul>

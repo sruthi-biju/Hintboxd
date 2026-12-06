@@ -210,40 +210,40 @@ export const QUESTIONS = Object.freeze(
   }),
 );
 
-export function getVerdictMeta(cash) {
-  if (cash < 0) {
-    return {
-      id: 'overdraft',
-      verdict: 'Overdraft Main Character',
-      image: '/quiz-art/verdict-broke.jpg',
-    };
-  }
-  if (cash === 0) {
-    return {
-      id: 'exact-zero',
-      verdict: 'Exact-$0 Speedrun Legend',
-      image: '/quiz-art/verdict-broke.jpg',
-    };
-  }
-  if (cash <= 3_000_000) {
-    return {
-      id: 'brunch-edge',
-      verdict: 'One Fancy Brunch From Bankruptcy',
-      image: '/quiz-art/verdict-brunch.jpg',
-    };
-  }
-  if (cash <= 7_000_000) {
-    return {
-      id: 'supervised',
-      verdict: 'Rich With Light Supervision',
-      image: '/quiz-art/verdict-supervised.jpg',
-    };
-  }
-  return {
+export const VERDICT_OPTIONS = Object.freeze([
+  Object.freeze({
+    id: 'overdraft',
+    verdict: 'Overdraft Main Character',
+    image: '/quiz-art/verdict-broke.jpg',
+  }),
+  Object.freeze({
+    id: 'exact-zero',
+    verdict: 'Exact-$0 Speedrun Legend',
+    image: '/quiz-art/verdict-broke.jpg',
+  }),
+  Object.freeze({
+    id: 'brunch-edge',
+    verdict: 'One Fancy Brunch From Bankruptcy',
+    image: '/quiz-art/verdict-brunch.jpg',
+  }),
+  Object.freeze({
+    id: 'supervised',
+    verdict: 'Rich With Light Supervision',
+    image: '/quiz-art/verdict-supervised.jpg',
+  }),
+  Object.freeze({
     id: 'mastermind',
     verdict: 'Suspiciously Responsible Millionaire',
     image: '/quiz-art/verdict-minister.jpg',
-  };
+  }),
+]);
+
+export function getVerdictMeta(cash) {
+  if (cash < 0) return VERDICT_OPTIONS[0];
+  if (cash === 0) return VERDICT_OPTIONS[1];
+  if (cash <= 3_000_000) return VERDICT_OPTIONS[2];
+  if (cash <= 7_000_000) return VERDICT_OPTIONS[3];
+  return VERDICT_OPTIONS[4];
 }
 
 function buildPersonalityParagraph({ cash, aura, verdictId, steps }) {

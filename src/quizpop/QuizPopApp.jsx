@@ -29,6 +29,7 @@ import {
 } from '../lib/client-utils.js';
 import { AnimatedCashCounter } from './AnimatedCashCounter.jsx';
 import { ConfettiBurst } from './ConfettiBurst.jsx';
+import { QuizFeedback } from './QuizFeedback.jsx';
 import { QUIZ_ART_MANIFEST } from '../lib/quiz-art-manifest.js';
 import { ResponsiveImage } from '../components/ResponsiveImage.jsx';
 
@@ -823,6 +824,7 @@ export function QuizPopApp() {
                     <RotateCcw size={16} /> Play again locally
                   </motion.button>
                 </div>
+                <QuizFeedback />
               </motion.article>
             )}
           </AnimatePresence>

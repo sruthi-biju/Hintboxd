@@ -16,7 +16,7 @@ import {
 } from 'lucide-react';
 import { copyTextWithFallback } from '../lib/client-utils.js';
 
-const SUGGESTED_INVITE = 'I just played Broke Club on QuizPop! Think you can beat my score?';
+const SUGGESTED_INVITE = 'I just tried this quiz. Think you can beat my score?';
 
 const TUTORIAL_STEPS = [
   {
@@ -24,9 +24,9 @@ const TUTORIAL_STEPS = [
     short: 'Sign in & set score',
     eyebrow: 'STEP 01 · YOUR ACCOUNT',
     title: 'Sign in, play once & create your link',
-    body: 'Sign in or create a free Hintboxd account with your email and password. Play Broke Club once (~2 minutes) to lock in your own challenger score, add an optional private nickname and INR budget cap, and create your challenge link.',
+    body: 'Sign in or create a free Hintboxd account with your email and password. Play a quiz of your choice to lock in your challenger score, add an optional private nickname and INR budget, then create your link.',
     bullets: [
-      'Your challenger score saves to your account so you can reuse or replay it for future links.',
+      'Reuse your saved score for the same quiz or play again to update it.',
       'Keep up to 3 active links at a time — revoking or deleting a link frees a slot immediately.',
       'All links, nicknames, budgets, and gift picks sync securely across any device you sign into.',
     ],
@@ -43,51 +43,48 @@ const TUTORIAL_STEPS = [
     title: 'They see your score & try to beat it',
     body: 'Opening your link takes them to QuizPop!, where they see your verdict and an invitation to beat your score. Your friend can start without signing in.',
     bullets: [
-      'Feels 100% like a fun head-to-head friend challenge.',
-      'No sign-in or typing for your recipient — just 15 quick image taps in ~2 minutes.',
+      'Your friend can play right from the link without creating an account.',
       'Under-18 or privacy-preferring players can always choose Play offline to stay local.',
     ],
     visualTag: 'WHAT THEY EXPERIENCE',
     visualLines: [
-      { label: 'Challenge card', value: '“Sruthi got Overdraft Main Character ($0 left)! Think you can beat them?”', tone: 'rose' },
-      { label: 'Site look', value: 'Broke Club · QuizPop (bright visual quiz)', tone: 'gold' },
-      { label: 'Surprise risk', value: 'Zero Hintboxd or gift references in player bundle', tone: 'mint' },
+      { label: 'Challenge card', value: 'Your score and an invitation to try the same quiz', tone: 'rose' },
+      { label: 'Where they play', value: 'QuizPop!', tone: 'gold' },
     ],
     showInviteHelper: true,
   },
   {
     num: '03',
-    short: 'Auto-compare',
-    eyebrow: 'STEP 03 · SEAMLESS & TRANSPARENT',
-    title: 'Accept upfront — results sync on finish',
-    body: 'Before playing, 18+ players see a clear challenge notice that their score and choices will be shared with you to compare results. The instant they finish, they see a You vs. Challenger comparison while their choices sync automatically to Hintboxd.',
+    short: 'Sharing is their choice',
+    eyebrow: 'STEP 03 · PLAYER CHOICE',
+    title: 'They choose how to play',
+    body: 'Players see their result whether they share or play privately. When an adult accepts a challenge with sharing, their choices arrive in My links after they finish and the report tracker updates.',
     bullets: [
       'Players choose “I’m 18+ · Accept challenge & play” to share their choices automatically on finish.',
       'Players can tap Remove my answers after finishing or after reloading the same tab.',
       'Under-18 and private players can choose Play offline to keep their choices and score on their device.',
     ],
-    visualTag: 'HEAD-TO-HEAD COMPARISON',
+    visualTag: 'TWO WAYS TO PLAY',
     visualLines: [
-      { label: 'Instant compare', value: 'You vs. Challenger card shown immediately on finish', tone: 'mint' },
-      { label: 'Auto delivery', value: 'Choices sync directly to your Hintboxd report (18+)', tone: 'gold' },
+      { label: 'Accept & share', value: 'Their choices unlock detailed insights (18+)', tone: 'mint' },
+      { label: 'Play privately', value: 'Their choices and result stay on their device', tone: 'gold' },
     ],
   },
   {
     num: '04',
-    short: 'Pick 1 of 4 gifts',
+    short: 'Explore gift ideas',
     eyebrow: 'STEP 04 · CURATED SHORTLIST',
-    title: 'Pick from up to four INR-fitted ideas',
-    body: 'Open your report in My links from any device to see one strongest gift idea plus up to three distinct alternatives (four total) — each with an INR estimate range, a short reason drawn from their actual choices, and a collapsed Why these? breakdown.',
+    title: 'Start with up to five gift picks',
+    body: 'Open the report in My links. Shared choices unlock gift picks, a personality reading, and question-by-question clues. If they played privately and tell you their result, select its title for up to three broad gift ideas.',
     bullets: [
       'Tap I’ll pick this to save your choice across devices, or Replace any single slot (Already owns, Too expensive, Wrong taste).',
       'Adjust your INR budget cap anytime without affecting quiz scores.',
       'Delete the report everywhere in one click once you have picked the gift.',
     ],
-    visualTag: 'EXAMPLE ₹1,000 SHORTLIST',
+    visualTag: 'WHAT YOUR REPORT CAN SHOW',
     visualLines: [
-      { label: 'Strongest idea', value: 'Make a pocket memory album · ₹350–₹700 estimate', tone: 'mint' },
-      { label: 'Plus 3 more', value: 'Three distinct backup ideas fitted to your INR cap', tone: 'gold' },
-      { label: 'One check', value: 'Confirm you have 6–8 crisp shared photos to print', tone: 'rose' },
+      { label: 'Shared choices', value: 'Detailed insights and a shortlist fitted to your budget', tone: 'mint' },
+      { label: 'Result title only', value: 'Three general ideas based on the title they tell you', tone: 'gold' },
     ],
   },
 ];

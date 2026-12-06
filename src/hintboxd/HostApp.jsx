@@ -59,7 +59,7 @@ import { HintboxdFooter } from './HintboxdFooter.jsx';
 import { PreviewModal } from './PreviewModal.jsx';
 import { CreateLinkModal } from './CreateLinkModal.jsx';
 import { InsightsNotification } from './InsightsNotification.jsx';
-import { ShortlistReport } from './ShortlistReport.jsx';
+import { ReportProgress, ShortlistReport, VerdictOnlyIdeas } from './ShortlistReport.jsx';
 import { LoginModal } from './LoginModal.jsx';
 import { AccountModal } from './AccountModal.jsx';
 import { PoliciesView } from './PoliciesView.jsx';
@@ -429,50 +429,53 @@ export function HostApp() {
     return () => window.removeEventListener('hashchange', onHash);
   }, [openTarget]);
 
-  // Bounded backoff refresh ONLY on a visible waiting report: 15s -> 30s -> 60s then STOP (04 item 1)
+  // Check a waiting report at most three times per visit and pause while hidden or offline.
   useEffect(() => {
     if (view !== 'panel' || !record || record.status !== 'waiting') return;
     const delays = [15_000, 30_000, 60_000];
     let step = 0;
     let timerId = null;
+    let checking = false;
     const controller = new AbortController();
+    const canCheck = () => !controller.signal.aborted && document.visibilityState === 'visible' && navigator.onLine !== false;
 
-    const scheduleNext = () => {
-      if (step >= delays.length) return;
-      const delay = delays[step];
-      step += 1;
+    const scheduleNext = (delay = delays[step]) => {
+      if (!canCheck() || checking || timerId !== null || step >= delays.length) return;
       timerId = setTimeout(async () => {
-        if (document.visibilityState === 'visible' && navigator.onLine !== false) {
-          await refreshResults(activeTargetRef.current, { silent: true, signal: controller.signal });
+        timerId = null;
+        if (!canCheck()) return;
+        step += 1;
+        checking = true;
+        try {
+          await refreshResults(undefined, { silent: true, signal: controller.signal });
+        } finally {
+          checking = false;
+          scheduleNext();
         }
-        scheduleNext();
       }, delay);
     };
 
+    const onAvailabilityChange = () => {
+      if (canCheck()) {
+        scheduleNext(0);
+      } else if (timerId !== null) {
+        clearTimeout(timerId);
+        timerId = null;
+      }
+    };
+
     scheduleNext();
-
-    const onHide = () => {
-      if (document.visibilityState !== 'visible' && timerId) {
-        clearTimeout(timerId);
-        timerId = null;
-      }
-    };
-    const onOffline = () => {
-      if (timerId) {
-        clearTimeout(timerId);
-        timerId = null;
-      }
-    };
-
-    document.addEventListener('visibilitychange', onHide);
-    window.addEventListener('offline', onOffline);
+    document.addEventListener('visibilitychange', onAvailabilityChange);
+    window.addEventListener('online', onAvailabilityChange);
+    window.addEventListener('offline', onAvailabilityChange);
     return () => {
       controller.abort();
-      if (timerId) clearTimeout(timerId);
-      document.removeEventListener('visibilitychange', onHide);
-      window.removeEventListener('offline', onOffline);
+      if (timerId !== null) clearTimeout(timerId);
+      document.removeEventListener('visibilitychange', onAvailabilityChange);
+      window.removeEventListener('online', onAvailabilityChange);
+      window.removeEventListener('offline', onAvailabilityChange);
     };
-  }, [view, record?.status, refreshResults]);
+  }, [view, activeTarget.id, record?.status, refreshResults]);
 
   // Throttled focus refresh ONLY when viewing My links (never on Discover!)
   useEffect(() => {
@@ -1168,23 +1171,22 @@ export function HostApp() {
 
     if (!record.answers) {
       return (
-        <div className="hb-card">
+        <>
           {error && (
-            <div style={{ marginBottom: 14, padding: 12, borderRadius: 10, background: 'rgba(217,88,120,0.16)', border: '1px solid rgba(217,88,120,0.4)' }}>
+            <div className="hb-card danger">
               <strong>Refresh failed:</strong> {error.message}{' '}
               <button type="button" className="hb-btn-secondary" style={{ marginLeft: 8, padding: '5px 10px' }} onClick={() => refreshResults()}>
                 Retry
               </button>
             </div>
           )}
-          <span className="hb-eyebrow">STATUS · WAITING</span>
-          <h2 style={{ fontFamily: "'Playfair Display', serif", margin: '4px 0 8px' }}>
-            Waiting for shared choices
-          </h2>
-          <p style={{ margin: 0, color: 'var(--hb-muted)', fontSize: 14, lineHeight: 1.55 }}>
-            No shared answers yet. We never send automated reminders or disclose whether someone declined. {formatExpiryShort(record.expiresAt)}.
-          </p>
-        </div>
+          <VerdictOnlyIdeas
+            key={activeTarget.id}
+            quizId={record.quizId}
+            quizVersion={record.quizVersion}
+            budgetMaxInr={activeSavedEntry?.budgetMaxInr ?? null}
+          />
+        </>
       );
     }
 
@@ -1209,7 +1211,7 @@ export function HostApp() {
 
     return (
       <ShortlistReport
-        record={record}
+        key={activeTarget.id}
         outcome={outcome}
         analysis={analysis}
         budgetMaxInr={budgetMaxInr}
@@ -1237,7 +1239,6 @@ export function HostApp() {
         onUndoExclusions={() =>
           updateActiveReportPrefs({ excludedGiftIds: [], excludedReasons: {}, shortlistIds: null })
         }
-        onFindAnother={openCreateModal}
       />
     );
   };
@@ -1281,6 +1282,7 @@ export function HostApp() {
             </nav>
 
             <div className="hb-nav-right">
+              <span className="hb-beta-badge">Beta version</span>
               {user ? (
                 <button
                   type="button"
@@ -1962,8 +1964,10 @@ export function HostApp() {
                   )}
                 </div>
 
-                {/* When Submitted, put the 1-Decision Shortlist RIGHT AT THE TOP (mobile first viewport!) */}
-                {record?.answers ? renderReportBody() : null}
+                {(record?.status === 'waiting' || (record?.status === 'submitted' && record.outcome)) && (
+                  <ReportProgress hasSharedChoices={record.status === 'submitted'} />
+                )}
+                {renderReportBody()}
 
                 {/* Share & Guest Access Controls */}
                 <div className="hb-grid-2">
@@ -2041,9 +2045,6 @@ export function HostApp() {
                     <CopyFallbackBox text={hostFallback} />
                   </div>
                 </div>
-
-                {/* If still Waiting / Revoked / Expired, render status below share controls */}
-                {!record?.answers ? renderReportBody() : null}
 
                 {/* Revoke / Forget on Device / Delete Everywhere Controls */}
                 <div className="hb-card">

@@ -17,7 +17,9 @@ test('Hintboxd V1.1 giver flow communicates Find a gift, shortlist controls, and
   assert.match(hero, /Explore our gift discovery platform disguised as a collection of fun, shareable quizzes/i);
   assert.match(hero, /Find a gift/);
   assert.match(howItWorks, /Sign in or create a free Hintboxd account/i);
-  assert.match(howItWorks, /up to four INR-fitted ideas/i);
+  assert.match(howItWorks, /up to five gift picks/i);
+  assert.match(howItWorks, /play a quiz of your choice/i);
+  assert.doesNotMatch(howItWorks, /Broke Club|Overdraft Main Character/);
   assert.doesNotMatch(howItWorks, /guest session/i, 'HowItWorksTutorial must not mention guest session cookies');
   assert.doesNotMatch(howItWorks, /No contact details or accounts are needed/i, 'HowItWorksTutorial must not say no account is needed');
   assert.match(loginModal, /Create account & continue/);
@@ -36,7 +38,10 @@ test('Hintboxd V1.1 giver flow communicates Find a gift, shortlist controls, and
   assert.match(hostApp, /Forget on this device/);
   assert.match(hostApp, /Delete report everywhere/);
   assert.match(shortlist, /I’ll pick this/);
-  assert.match(shortlist, /Why these\?/);
+  assert.match(shortlist, /Why it fits/);
+  assert.match(shortlist, /Result title they told you/);
+  assert.match(hostApp, /<ReportProgress hasSharedChoices=\{record\.status === 'submitted'\}/);
+  assert.match(hostApp, />Beta version</);
   assert.doesNotMatch(hostApp, /setInterval\s*\(/, 'HostApp must not run unbounded setInterval polling');
   assert.match(
     homeHtml,
@@ -48,6 +53,7 @@ test('Hintboxd V1.1 giver flow communicates Find a gift, shortlist controls, and
 test('QuizPop player route is independent, decoupled from verdict, has zero pre-consent pings, and zero gift/Hintboxd copy', () => {
   const playHtml = fs.readFileSync('play.html', 'utf8');
   const playApp = fs.readFileSync('src/quizpop/QuizPopApp.jsx', 'utf8');
+  const feedback = fs.readFileSync('src/quizpop/QuizFeedback.jsx', 'utf8');
   const playCss = fs.readFileSync('src/quizpop/quizpop.css', 'utf8');
   const engine = fs.readFileSync('src/lib/broke-club-v2.js', 'utf8');
   const utils = fs.readFileSync('src/lib/client-utils.js', 'utf8');
@@ -56,6 +62,7 @@ test('QuizPop player route is independent, decoupled from verdict, has zero pre-
   for (const [name, content] of [
     ['play.html', playHtml],
     ['QuizPopApp.jsx', playApp],
+    ['QuizFeedback.jsx', feedback],
     ['quizpop.css', playCss],
     ['broke-club-v2.js', engine],
     ['client-utils.js', utils],

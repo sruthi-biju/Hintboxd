@@ -27,7 +27,7 @@ export async function derivePlayerToken(hostSecret) {
   return bytesToHex(digest);
 }
 
-export async function postResults(payload, { csrfToken = null, signal = undefined } = {}) {
+export async function postResults(payload, { csrfToken = null, signal = undefined, credentials = 'same-origin' } = {}) {
   const headers = { 'Content-Type': 'application/json' };
   if (csrfToken) {
     headers['X-CSRF-Token'] = csrfToken;
@@ -37,7 +37,7 @@ export async function postResults(payload, { csrfToken = null, signal = undefine
   try {
     response = await fetch('/.netlify/functions/results', {
       method: 'POST',
-      credentials: 'same-origin',
+      credentials,
       cache: 'no-store',
       headers,
       body: JSON.stringify(payload),

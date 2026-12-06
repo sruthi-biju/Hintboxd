@@ -9,6 +9,7 @@ import {
 } from '../src/lib/gift-catalogue.js';
 import {
   BUDGET_OPTIONS,
+  MAX_RECOMMENDATIONS,
   RECOMMENDATION_RULES_VERSION,
   buildHostObservationEvidence,
   buildQuizEvidence,
@@ -17,6 +18,24 @@ import {
 } from '../src/lib/gift-engine.js';
 import { replayRun as replayV1 } from '../src/lib/broke-club-v1.js';
 import { replayRun as replayV2 } from '../src/lib/broke-club-v2.js';
+import { getReportVerdicts, getVerdictIdeas } from '../src/lib/verdict-ideas.js';
+
+test('a result title alone yields three general ideas within standard budgets', () => {
+  const current = getReportVerdicts('broke-club', 2);
+  assert.equal(current.length, 5);
+  assert.deepEqual(getReportVerdicts('broke-club', 1), current);
+  assert.deepEqual(getReportVerdicts('other-quiz', 1), []);
+  assert.deepEqual(getVerdictIdeas('unknown', 500), []);
+
+  for (const result of current) {
+    const unrestricted = getVerdictIdeas(result.id, null);
+    assert.equal(new Set(unrestricted.map((idea) => idea.category)).size, 3);
+    const lowBudget = getVerdictIdeas(result.id, 500);
+    assert.equal(lowBudget.length, 3);
+    assert.ok(lowBudget.every((idea) => idea.priceRangePaise[1] + idea.mandatoryExtrasPaise <= rupeesToPaise(500)));
+    assert.ok(lowBudget.every((idea) => !Object.hasOwn(idea, 'matchedSignals')));
+  }
+});
 
 test('curated INR catalogue passes CI validation (no duplicates, missing fields, or stale estimates)', () => {
   const report = validateCatalogue(GIFT_CATALOGUE, new Date('2026-12-06T12:00:00Z'));
@@ -126,7 +145,7 @@ test('02 test case: hard INR budget cap strictly filters upper estimate and neve
 
   const evidence = buildQuizEvidence(outcome);
   const cap500 = recommendGifts(evidence, { maxPaise: rupeesToPaise(500) });
-  assert.ok(cap500.picks.length >= 1 && cap500.picks.length <= 4);
+  assert.ok(cap500.picks.length >= 1 && cap500.picks.length <= MAX_RECOMMENDATIONS);
   for (const pick of cap500.picks) {
     assert.ok(
       pick.priceRangePaise[1] + pick.mandatoryExtrasPaise <= rupeesToPaise(500),
@@ -146,13 +165,18 @@ test('02 test case: hard INR budget cap strictly filters upper estimate and neve
 });
 
 test('02 test case: single-slot replacement replaces ONLY that slot and preserves exclusions & undo', () => {
-  const answersV2 = [0, 0, 3, 1, 3, 2, 2, 1, 0, 3, 2, 3, 0, 3, 3];
+  const answersV2 = [1, 1, 3, 2, 2, 0, 2, 3, 1, 3, 0, 3, 0, 2, 0];
   const outcome = replayV2(answersV2);
   const evidence = buildQuizEvidence(outcome);
   const initial = recommendGifts(evidence, { maxPaise: rupeesToPaise(2500) });
-  assert.equal(initial.picks.length, 4);
-  assert.equal(initial.alternatives.length, 3);
-  assert.equal(new Set(initial.picks.map((pick) => pick.category)).size, 4);
+  assert.equal(initial.picks.length, 5);
+  assert.equal(initial.alternatives.length, 4);
+  assert.equal(new Set(initial.picks.map((pick) => pick.category)).size, 5);
+  assert.ok(initial.morePicks.length >= 3);
+  for (const idea of initial.morePicks) {
+    assert.ok(idea.priceRangePaise[1] + idea.mandatoryExtrasPaise <= rupeesToPaise(2500));
+    assert.ok(!initial.picks.some((pick) => pick.id === idea.id));
+  }
 
   const originalSlot0 = initial.picks[0].id;
   const originalSlot2 = initial.picks[2].id;
@@ -161,18 +185,18 @@ test('02 test case: single-slot replacement replaces ONLY that slot and preserve
   const replaced = replaceGiftSlot(evidence, initial.picks, 1, {
     maxPaise: rupeesToPaise(2500),
   });
-  assert.equal(replaced.picks.length, 4);
-  assert.equal(replaced.alternatives.length, 3);
+  assert.equal(replaced.picks.length, 5);
+  assert.equal(replaced.alternatives.length, 4);
   assert.equal(replaced.picks[0].id, originalSlot0, 'Slot 0 must stay unchanged');
   assert.equal(replaced.picks[2].id, originalSlot2, 'Slot 2 must stay unchanged');
   assert.equal(replaced.picks[3].id, originalSlot3, 'Slot 3 must stay unchanged');
   assert.notEqual(replaced.picks[1]?.id, initial.picks[1].id, 'Slot 1 must change');
   assert.ok(replaced.constraints.excludedIds.includes(initial.picks[1].id));
-  const fourthSlot = replaceGiftSlot(evidence, initial.picks, 3, {
+  const fifthSlot = replaceGiftSlot(evidence, initial.picks, 4, {
     maxPaise: rupeesToPaise(2500),
   });
-  assert.deepEqual(fourthSlot.picks.slice(0, 3), initial.picks.slice(0, 3));
-  assert.notEqual(fourthSlot.picks[3]?.id, initial.picks[3].id);
+  assert.deepEqual(fifthSlot.picks.slice(0, 4), initial.picks.slice(0, 4));
+  assert.notEqual(fifthSlot.picks[4].id, initial.picks[4].id);
 
   const restored = recommendGifts(evidence, {
     ...replaced.constraints,

@@ -8,6 +8,7 @@ import {
   isSupportedQuizVersion,
   replayByRegistry,
 } from './quiz-registry.js';
+import { MAX_RECOMMENDATIONS } from './gift-engine.js';
 
 export { ACTIVE_QUIZ_ID, ACTIVE_QUIZ_VERSION };
 
@@ -81,7 +82,7 @@ export function sanitizeHostMeta(raw = {}, prev = {}) {
     chosenGiftId,
     excludedGiftIds,
     shortlistIds: Array.isArray(shortlistIds)
-      ? [...new Set(shortlistIds.filter((id) => typeof id === 'string' && id.length <= 64))].slice(0, 4)
+      ? [...new Set(shortlistIds.filter((id) => typeof id === 'string' && id.length <= 64))].slice(0, MAX_RECOMMENDATIONS)
       : null,
     replacementReasons,
     updatedAt: new Date().toISOString(),

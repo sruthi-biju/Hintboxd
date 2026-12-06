@@ -116,6 +116,31 @@ const V1_EXPENSIVE_RUN = simulateV1((q) => {
   return best;
 }).answers;
 
+test('Quiz feedback accepts an optional comment and stores one unlinked entry per submission', async () => {
+  const store = createMemoryBlobStore();
+  const handler = createResultsHandler({ getStoreFn: () => store });
+  const idempotencyKey = randomBytes(16).toString('hex');
+  const feedback = {
+    action: 'feedback', rating: 5, comment: '  Great artwork  ', idempotencyKey,
+  };
+  const post = (body) => handler(makeRequest(body));
+  assert.equal((await post({ ...feedback, rating: 0 })).status, 400);
+  assert.equal((await post({ ...feedback, comment: 'x'.repeat(501) })).status, 400);
+  assert.equal((await post({ ...feedback, key: 'private-invite', answers: [1] })).status, 200);
+  assert.equal((await post(feedback)).status, 200);
+  const records = [...store._entries].filter(([key]) => key.startsWith('feedback:'));
+  assert.equal(records.length, 1);
+  const { rating, comment, createdAt, ...otherFields } = records[0][1].data;
+  assert.equal(rating, 5);
+  assert.equal(comment, 'Great artwork');
+  assert.ok(Date.parse(createdAt));
+  assert.deepEqual(otherFields, {});
+
+  const starsOnlyId = randomBytes(16).toString('hex');
+  assert.equal((await post({ action: 'feedback', rating: 4, idempotencyKey: starsOnlyId })).status, 200);
+  assert.equal(store._entries.get(`feedback:${sha256(starsOnlyId)}`).data.comment, '');
+});
+
 test('Email+password auth: required for create, scrypt hash stored, weak password rejected, duplicate signup 409, 5-attempt lockout, and password change rotates sessions', async () => {
   const store = createMemoryBlobStore();
   let now = new Date('2026-12-06T00:00:00.000Z');
@@ -847,9 +872,9 @@ test('Challenger-plays-first: save_challenger_score replays server-side, persist
   assert.equal((await post({
     action: 'update_meta',
     invitationId: created.invitationId,
-    hostMeta: { chosenGiftId: 'pick-1', shortlistIds: ['pick-1', 'pick-2', 'pick-3', 'pick-4'] },
+    hostMeta: { chosenGiftId: 'pick-1', shortlistIds: ['pick-1', 'pick-2', 'pick-3', 'pick-4', 'pick-5'] },
   }, headers)).status, 200);
-  assert.deepEqual((await (await report()).json()).hostMeta.shortlistIds, ['pick-1', 'pick-2', 'pick-3', 'pick-4']);
+  assert.deepEqual((await (await report()).json()).hostMeta.shortlistIds, ['pick-1', 'pick-2', 'pick-3', 'pick-4', 'pick-5']);
 
   const withdrawal = { action: 'withdraw', key: submission.key, withdrawalToken: submission.withdrawalToken };
   assert.equal((await post(withdrawal)).status, 200);

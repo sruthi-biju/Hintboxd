@@ -478,11 +478,10 @@ export function scoreCatalogueCandidates(
   };
 }
 
-export const MAX_RECOMMENDATIONS = 4;
+export const MAX_RECOMMENDATIONS = 5;
 
 /**
- * Main pure recommendation entry point (02-Gift-engine.md + 4-pick shortlist).
- * Picks up to 4 ideas: strongest first, then distinct categories when supported.
+ * Picks the strongest ideas first, preferring distinct categories when supported.
  * Never pads just to reach 4; never silently raises a hard budget cap.
  */
 export function recommendGifts(
@@ -505,7 +504,7 @@ export function recommendGifts(
     usedCategories.add(candidate.category);
   }
 
-  // Pass 1: pick highest-ranked item per distinct category (up to 4)
+  // Pass 1: pick the highest-ranked item per distinct category.
   for (const candidate of scored) {
     if (selected.length >= MAX_RECOMMENDATIONS) break;
     if (usedCategories.has(candidate.category)) continue;
@@ -513,8 +512,7 @@ export function recommendGifts(
     usedCategories.add(candidate.category);
   }
 
-  // Pass 2: if strong/repeated categories have additional distinct eligible items (different ID/format)
-  // and we still have fewer than 4 picks, fill up to MAX_RECOMMENDATIONS without inventing unsupported categories.
+  // Pass 2: fill with additional eligible items from categories with repeated evidence.
   if (selected.length < MAX_RECOMMENDATIONS) {
     const selectedIds = new Set(selected.map((s) => s.id));
     for (const candidate of scored) {
@@ -549,6 +547,7 @@ export function recommendGifts(
     primary: selected[0] || null,
     alternatives: selected.slice(1, MAX_RECOMMENDATIONS),
     picks: selected,
+    morePicks: scored.filter((candidate) => !selected.includes(candidate)),
     allEligibleCount: scored.length,
     conflicts,
   };
@@ -623,6 +622,7 @@ export function replaceGiftSlot(
     primary: nextPicks[0] || null,
     alternatives: nextPicks.slice(1, MAX_RECOMMENDATIONS),
     picks: nextPicks,
+    morePicks: scored.filter((candidate) => !nextPicks.some((pick) => pick.id === candidate.id)),
     replacedId: rejected.id,
     replacement,
     allEligibleCount: scored.length,

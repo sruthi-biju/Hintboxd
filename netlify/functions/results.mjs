@@ -39,6 +39,7 @@ const ALLOWED_ACTIONS = new Set([
   'update_meta',
   'save_challenger_score',
   'send',
+  'feedback',
   'withdraw',
   'revoke',
   'delete',
@@ -64,6 +65,7 @@ const DEFAULT_RATE_LIMITS = Object.freeze({
   auth_login: { limit: 10, windowMs: 15 * 60 * 1000 },
   create: { limit: 10, windowMs: 10 * 60 * 1000 },
   send: { limit: 5, windowMs: 60 * 1000 },
+  feedback: { limit: 12, windowMs: 10 * 60 * 1000 },
   read: { limit: 30, windowMs: 60 * 1000 },
   list: { limit: 30, windowMs: 60 * 1000 },
   update_meta: { limit: 30, windowMs: 60 * 1000 },
@@ -489,6 +491,29 @@ export function createResultsHandler({
     }
 
     try {
+      if (action === 'feedback') {
+        const { rating, comment = '' } = body;
+        if (!Number.isInteger(rating) || rating < 1 || rating > 5 ||
+            typeof comment !== 'string' || comment.length > 500 ||
+            typeof idempotencyKey !== 'string' || !/^[a-f0-9]{32}$/.test(idempotencyKey)) {
+          return reply({ error: 'invalid_feedback', message: 'Choose 1–5 stars and keep comments under 500 characters.' }, 400);
+        }
+
+        const rl = await checkRateLimit(db, `feedback_ip:${clientIpHash}`, rateLimits?.feedback, nowMs);
+        if (!rl.allowed) {
+          return reply({ error: 'rate_limited', message: 'Too many ratings. Please try again later.' }, 429,
+            { 'Retry-After': String(rl.retryAfterSec) });
+        }
+
+        // Store product feedback independently from invitations, accounts and quiz choices.
+        await db.setJSON(`feedback:${sha256Hex(idempotencyKey)}`, {
+          rating,
+          comment: comment.trim(),
+          createdAt: now.toISOString(),
+        }, { onlyIfNew: true });
+        return reply({ ok: true });
+      }
+
       // --- AUTH 1: CREATE ACCOUNT WITH EMAIL & PASSWORD ---
       if (action === 'auth_signup') {
         const email = normalizeEmail(body.email);

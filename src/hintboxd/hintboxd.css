@@ -207,6 +207,17 @@ body {
   gap: 10px;
 }
 
+.hb-beta-badge {
+  border: 1px solid #cdaa7863;
+  border-radius: 999px;
+  padding: 4px 9px;
+  color: #edd2a0;
+  background: #e0ac5414;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
 .hb-nav-cta {
   display: inline-flex;
   align-items: center;
@@ -1644,15 +1655,6 @@ body {
   font-style: italic;
 }
 
-/* Clue Cards */
-.hb-clue-card {
-  background: rgba(11, 15, 24, 0.78);
-  border: 1px solid var(--hb-border-strong);
-  border-radius: 16px;
-  padding: 18px;
-  margin-bottom: 14px;
-}
-
 .hb-pill {
   display: inline-flex;
   align-items: center;
@@ -1686,19 +1688,6 @@ body {
 }
 
 .hb-evidence-row:first-child {
-  border-top: none;
-}
-
-.hb-receipt-row {
-  display: grid;
-  grid-template-columns: auto 1fr auto;
-  gap: 12px;
-  align-items: start;
-  padding: 12px 0;
-  border-top: 1px solid rgba(244, 236, 224, 0.1);
-}
-
-.hb-receipt-row:first-child {
   border-top: none;
 }
 
@@ -2113,49 +2102,6 @@ body {
   color: #fffaf4;
 }
 
-/* Shortlist Report (1 Primary + up to 3 Compact Alternatives = 4 Ideas + Collapsed Why These) */
-.hb-alt-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 16px;
-}
-
-@media (max-width: 900px) {
-  .hb-alt-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-@media (max-width: 640px) {
-  .hb-alt-grid {
-    grid-template-columns: 1fr;
-  }
-}
-
-.hb-alt-card {
-  display: flex;
-  flex-direction: column;
-}
-
-.hb-picked-banner {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  flex-wrap: wrap;
-  padding: 12px 14px;
-  border-radius: 12px;
-  background: rgba(114, 214, 179, 0.14);
-  border: 1px solid rgba(114, 214, 179, 0.45);
-  color: #b4f5de;
-  font-size: 13.5px;
-}
-
-.hb-picked-banner.compact {
-  padding: 8px 12px;
-  font-size: 13px;
-}
-
 .hb-replace-menu {
   margin-top: 12px;
   padding: 12px;
@@ -2176,22 +2122,6 @@ body {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-}
-
-.hb-why-toggle {
-  width: 100%;
-  background: none;
-  border: none;
-  padding: 2px 0;
-  color: var(--hb-cream);
-  font-family: 'Plus Jakarta Sans', sans-serif;
-  font-size: 15px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  cursor: pointer;
-  text-align: left;
 }
 
 /* Real Local Interactive Preview Grid inside PreviewModal */
@@ -2404,11 +2334,6 @@ body {
 
   .hb-card {
     padding: 16px;
-  }
-
-  .hb-receipt-row {
-    grid-template-columns: 1fr;
-    gap: 4px;
   }
 
   .hb-arc-panel {

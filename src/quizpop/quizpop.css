@@ -1,5 +1,107 @@
 @import url('https://fonts.googleapis.com/css2?family=DM+Sans:ital,wght@0,500;0,700;0,800;1,700&family=Fraunces:ital,opsz,wght@0,9..144,700;0,9..144,900;1,9..144,700&family=Space+Mono:wght@400;700&display=swap');
 
+.qp-feedback {
+  margin-top: 24px;
+  padding: clamp(14px, 4vw, 22px);
+  border: 1px solid #ebb7cb;
+  border-radius: 15px;
+  background: #fff0f4;
+  color: #4c202e;
+  text-align: left;
+}
+
+.qp-feedback h2 {
+  margin: 0;
+  font: 700 clamp(21px, 4vw, 27px) 'Fraunces', Georgia, serif;
+}
+
+.qp-feedback p {
+  font-size: 13px;
+  line-height: 1.5;
+  margin: 6px 0 12px;
+}
+
+.qp-rating {
+  margin: 0 0 12px;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.qp-feedback-label {
+  display: grid;
+  gap: 4px;
+  font-weight: 700;
+  font-size: 13px;
+  margin-bottom: 5px;
+}
+
+.qp-stars {
+  display: flex;
+  gap: 3px;
+}
+
+.qp-stars label {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  color: #a9284f;
+  cursor: pointer;
+  border-radius: 8px;
+}
+
+.qp-stars label:hover,
+.qp-stars label:has(input:focus-visible) {
+  background: #ffd5e2;
+}
+
+.qp-stars label:has(input:focus-visible) {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+
+.qp-stars input {
+  position: absolute;
+  opacity: 0;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  cursor: inherit;
+}
+
+.qp-stars label:has(input:disabled) {
+  cursor: default;
+}
+
+.qp-feedback textarea {
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  padding: 9px 11px;
+  border: 1px solid #ae6c81;
+  border-radius: 8px;
+  resize: vertical;
+  color: inherit;
+  background: #fffdfb;
+  font: 500 16px 'DM Sans', sans-serif;
+}
+
+.qp-feedback-label span {
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.qp-feedback .qp-btn {
+  margin-top: 7px;
+  width: auto;
+  min-height: 42px;
+  padding: 8px 15px;
+  font-size: 13px;
+}
+
 *,
 *::before,
 *::after {
