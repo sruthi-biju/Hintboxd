@@ -1,10 +1,11 @@
-import React, { useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, Check, ChevronDown, RotateCcw } from 'lucide-react';
+import React, { useState } from 'react';
+import { Check, ChevronDown, RotateCcw } from 'lucide-react';
 import { BUDGET_OPTIONS, REPLACEMENT_REASONS, recommendGifts, replaceGiftSlot } from '../lib/gift-engine.js';
 import { rupeesToPaise } from '../lib/gift-catalogue.js';
 import { getReportVerdicts, getVerdictIdeas } from '../lib/verdict-ideas.js';
 import { QUIZ_ART_MANIFEST } from '../lib/quiz-art-manifest.js';
 import { ResponsiveImage } from '../components/ResponsiveImage.jsx';
+import { PosterCarousel3D } from './PosterCarousel3D.jsx';
 import './report.css';
 
 const CATEGORY_ART = {
@@ -45,8 +46,12 @@ const CLUE_EXPLANATION = [
   'This answer directly points to an activity, item, or style they chose in the game.',
 ];
 
+function giftImagePath(pick) {
+  return `/quiz-art/${ITEM_ART[pick.id] || CATEGORY_ART[pick.category]}.jpg`;
+}
+
 function GiftImage({ pick, featured = false }) {
-  const src = `/quiz-art/${ITEM_ART[pick.id] || CATEGORY_ART[pick.category]}.jpg`;
+  const src = giftImagePath(pick);
   return (
     <div className="hb-report-gift-image">
       <ResponsiveImage
@@ -238,50 +243,35 @@ function QuestionClues({ outcome, analysis, fmtStepCash }) {
 }
 
 function GiftCarousel({ picks }) {
-  const track = useRef(null);
   const [index, setIndex] = useState(0);
-
-  const updatePosition = () => {
-    const rail = track.current;
-    const center = rail.scrollLeft + rail.clientWidth / 2;
-    const nearest = Array.from(rail.children).reduce((best, card, cardIndex) => {
-      const distance = Math.abs(card.offsetLeft + card.offsetWidth / 2 - center);
-      return distance < best.distance ? { index: cardIndex, distance } : best;
-    }, { index: 0, distance: Infinity });
-    setIndex(nearest.index);
-  };
-
-  const move = (next) => {
-    const rail = track.current;
-    const card = rail.children[next];
-    if (card) rail.scrollLeft = card.offsetLeft + (card.offsetWidth - rail.clientWidth) / 2;
-  };
+  const active = picks[index];
+  const items = picks.map((pick) => {
+    const poster = giftImagePath(pick);
+    return {
+      id: pick.id,
+      title: pick.title,
+      poster,
+      imageEntry: QUIZ_ART_MANIFEST[poster],
+      accent: '#e9a55c',
+      badge: pick.estimateDisplay,
+    };
+  });
 
   return (
-    <div className="hb-report-carousel">
-      <div className="hb-report-track" ref={track} onScroll={updatePosition} tabIndex={0} aria-label="More matching ideas">
-        {picks.map((pick, cardIndex) => (
-          <article key={pick.id} className={`hb-report-slide${index === cardIndex ? ' active' : ''}`}>
-            <GiftImage pick={pick} />
-            <div className="hb-report-slide-copy">
-              <span>{pick.categoryName} · {pick.estimateDisplay}</span>
-              <h3>{pick.title}</h3>
-              <p>{pick.shortAction}</p>
-            </div>
-          </article>
-        ))}
+    <div className="hb-report-cover-flow">
+      <PosterCarousel3D
+        items={items}
+        activeIndex={index}
+        onChange={setIndex}
+        itemType="gift"
+        ariaLabel="More matching gift ideas"
+        renderRibbon={(item) => <div className="hb-poster-ribbon live">{item.badge}</div>}
+      />
+      <div className="hb-meta-block hb-report-cover-meta" aria-live="polite">
+        <span>{active.categoryName} · {active.estimateDisplay}</span>
+        <h3>{active.title}</h3>
+        <p>{active.shortAction}</p>
       </div>
-      {picks.length > 1 && (
-        <div className="hb-carousel-controls">
-          <button type="button" className="hb-btn-secondary" aria-label="Previous gift" disabled={index === 0} onClick={() => move(index - 1)}>
-            <ArrowLeft size={18} />
-          </button>
-          <span aria-live="polite">{index + 1} of {picks.length}</span>
-          <button type="button" className="hb-btn-secondary" aria-label="Next gift" disabled={index === picks.length - 1} onClick={() => move(index + 1)}>
-            <ArrowRight size={18} />
-          </button>
-        </div>
-      )}
     </div>
   );
 }

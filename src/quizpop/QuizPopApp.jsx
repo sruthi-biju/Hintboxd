@@ -868,7 +868,7 @@ export function QuizPopApp() {
                     <strong>What is shared in 18+ Challenge Mode:</strong> your quiz choices and the score calculated from them. QuizPop! does not ask for your name, email, or account.
                   </li>
                   <li>
-                    <strong>Who receives it:</strong> {challengerPreview?.displayName || 'the person who sent you this link'} can view your choices and an interest summary to compare results and get personalised recommendations based on what you like.
+                    <strong>Who receives it:</strong> {challengerPreview?.displayName || 'the person who sent you this link'} can see your score, choices, and a summary of the interests suggested by your choices.
                   </li>
                   <li>
                     <strong>If you play offline or are under 18:</strong> your choices and score stay on this device. The page can still load quiz images and a public preview of the challenge.

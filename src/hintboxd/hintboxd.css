@@ -1997,6 +1997,57 @@ body {
 }
 
 /* Create Link Modal & Recipient Name Controls */
+.hb-create-link-modal {
+  max-width: 600px;
+  max-height: calc(100dvh - 32px);
+  padding: clamp(22px, 5vw, 38px);
+  scrollbar-width: thin;
+  scrollbar-color: #a89073 transparent;
+}
+
+.hb-create-link-modal.is-playing {
+  max-width: 640px;
+}
+
+.hb-create-intro h2 {
+  font: 700 clamp(24px, 4vw, 33px) 'Playfair Display', Georgia, serif;
+  margin: 0;
+}
+
+.hb-create-intro p {
+  color: var(--hb-muted);
+  line-height: 1.55;
+  margin: 12px 0 18px;
+}
+
+.hb-create-link-form {
+  display: grid;
+  gap: 16px;
+  margin-top: 20px;
+}
+
+.hb-create-field {
+  display: grid;
+  gap: 6px;
+}
+
+.hb-create-field .hb-input,
+.hb-create-field .hb-budget-chips,
+.hb-create-link-form .hb-privacy-hint {
+  margin: 0;
+}
+
+.hb-create-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.hb-create-link-modal .hb-create-replay {
+  padding: 5px 8px;
+  font-size: 12px;
+}
+
 .hb-field-label {
   display: inline-flex;
   align-items: center;

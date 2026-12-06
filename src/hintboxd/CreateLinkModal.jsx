@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { AlertTriangle, ArrowRight, Gift, Lock, RotateCcw, Sparkles, Trophy, User, Wallet, X } from 'lucide-react';
+import { AlertTriangle, ArrowRight, Gift, Lock, Play, RotateCcw, Sparkles, Trophy, User, Wallet, X } from 'lucide-react';
 import { BUDGET_OPTIONS } from '../lib/gift-engine.js';
 import {
   QUESTIONS,
@@ -14,11 +14,13 @@ import { ResponsiveImage } from '../components/ResponsiveImage.jsx';
 
 export function CreateLinkModal({
   open,
+  initialStep = 'intro',
   busy,
   error,
   activeLinkCount = 0,
   maxActiveLinks = 3,
   challengerProfile = null,
+  onSignInToStart,
   onSaveChallengerScore,
   onOpenMyLinks,
   onClose,
@@ -30,7 +32,7 @@ export function CreateLinkModal({
   const [budgetMaxInr, setBudgetMaxInr] = useState(null);
 
   // Challenger-plays-first mini quiz state
-  const [playingQuiz, setPlayingQuiz] = useState(false);
+  const [step, setStep] = useState(initialStep);
   const [qIdx, setQIdx] = useState(0);
   const [cash, setCash] = useState(STARTING_CASH);
   const [aura, setAura] = useState(0);
@@ -41,30 +43,30 @@ export function CreateLinkModal({
 
   const atLimit = activeLinkCount >= maxActiveLinks;
   const activeScore = localScore || challengerProfile || null;
+  const playingQuiz = step === 'quiz';
 
   useEffect(() => {
     if (open) {
       setRecipientName('');
       setOccasion('');
       setBudgetMaxInr(null);
-      setChallengerName(
-        challengerProfile?.displayName && challengerProfile.displayName !== 'Your friend'
-          ? challengerProfile.displayName
-          : '',
-      );
+      setChallengerName('');
       setLocalScore(null);
       setFreshAnswers(null);
       setQIdx(0);
       setCash(STARTING_CASH);
       setAura(0);
       setAnswers([]);
-      // If the giver has not played once yet, start on the challenger quiz step automatically
-      setPlayingQuiz(!challengerProfile);
+      setStep(initialStep);
     }
-  }, [open, challengerProfile]);
+  }, [open, initialStep]);
 
   const startQuiz = () => {
-    setPlayingQuiz(true);
+    if (onSignInToStart) {
+      onSignInToStart();
+      return;
+    }
+    setStep('quiz');
     setQIdx(0);
     setCash(STARTING_CASH);
     setAura(0);
@@ -86,7 +88,7 @@ export function CreateLinkModal({
       const outcome = replayRun(nextAnswers);
       if (outcome && outcome.valid) {
         const preview = {
-          displayName: challengerName.trim() || challengerProfile?.displayName || 'Your friend',
+          displayName: challengerName.trim() || 'Your friend',
           verdict: outcome.verdict,
           cashFormatted: outcome.cashFormatted,
           aura: outcome.aura,
@@ -95,7 +97,7 @@ export function CreateLinkModal({
         };
         setLocalScore(preview);
         setFreshAnswers(nextAnswers);
-        setPlayingQuiz(false);
+        setStep('details');
 
         if (onSaveChallengerScore) {
           setSavingScore(true);
@@ -138,8 +140,7 @@ export function CreateLinkModal({
           aria-label="Create a challenge quiz link"
         >
           <motion.div
-            className="hb-modal"
-            style={{ maxWidth: playingQuiz ? 640 : 540 }}
+            className={`hb-modal hb-create-link-modal${playingQuiz ? ' is-playing' : ''}`}
             initial={{ opacity: 0, scale: 0.92, y: 24 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.94, y: 18 }}
@@ -193,6 +194,21 @@ export function CreateLinkModal({
                   <button type="button" className="hb-btn-secondary" onClick={onClose}>
                     Close
                   </button>
+                </div>
+              </div>
+            ) : step === 'intro' ? (
+              <div className="hb-create-intro">
+                <h2>Let’s get your score to challenge your friend</h2>
+                <p>Play the quiz, then send your friend a link so they can try to beat your score.</p>
+                <div className="hb-create-actions">
+                  <button type="button" className="hb-btn-primary" onClick={startQuiz}>
+                    <Play size={15} /> Start quiz
+                  </button>
+                  {activeScore && (
+                    <button type="button" className="hb-btn-secondary" onClick={() => setStep('details')}>
+                      Use my saved score
+                    </button>
+                  )}
                 </div>
               </div>
             ) : playingQuiz && QUESTIONS[qIdx] ? (
@@ -252,7 +268,7 @@ export function CreateLinkModal({
 
                 {activeScore && (
                   <div style={{ marginTop: 14, display: 'flex', justifyContent: 'flex-end' }}>
-                    <button type="button" className="hb-btn-secondary" onClick={() => setPlayingQuiz(false)}>
+                    <button type="button" className="hb-btn-secondary" onClick={() => setStep('details')}>
                       Keep my saved score instead
                     </button>
                   </div>
@@ -273,8 +289,8 @@ export function CreateLinkModal({
                       </span>
                       <button
                         type="button"
-                        className="hb-btn-ghost"
-                        style={{ padding: '2px 6px', fontSize: 12 }}
+                        className="hb-btn-secondary hb-create-replay"
+                        disabled={busy || savingScore}
                         onClick={startQuiz}
                       >
                         <RotateCcw size={12} /> Replay my score
@@ -289,50 +305,56 @@ export function CreateLinkModal({
                   </div>
                 )}
 
-                <form onSubmit={handleSubmit}>
-                  <label className="hb-field-label" htmlFor="challenger-name-input" style={{ marginTop: 12 }}>
-                    <Sparkles size={13} /> Your first name shown on QuizPop! (optional)
-                  </label>
-                  <input
-                    id="challenger-name-input"
-                    type="text"
-                    className="hb-input hb-input-sans"
-                    placeholder="e.g. Sruthi (defaults to “Your friend”)"
-                    maxLength={32}
-                    value={challengerName}
-                    onChange={(e) => setChallengerName(e.target.value)}
-                    disabled={busy}
-                  />
+                <form className="hb-create-link-form" onSubmit={handleSubmit}>
+                  <div className="hb-create-field">
+                    <label className="hb-field-label" htmlFor="challenger-name-input">
+                      <Sparkles size={13} /> Your first name shown on QuizPop! (optional)
+                    </label>
+                    <input
+                      id="challenger-name-input"
+                      type="text"
+                      className="hb-input hb-input-sans"
+                      placeholder="Defaults to “Your friend”"
+                      maxLength={32}
+                      value={challengerName}
+                      onChange={(e) => setChallengerName(e.target.value)}
+                      disabled={busy}
+                    />
+                  </div>
 
-                  <label className="hb-field-label" htmlFor="recipient-name-input" style={{ marginTop: 8 }}>
-                    <User size={13} /> Who are you shopping for? (private · only you see this)
-                  </label>
-                  <input
-                    id="recipient-name-input"
-                    type="text"
-                    className="hb-input hb-input-sans"
-                    placeholder="e.g. Maya, Alex, Mom…"
-                    maxLength={60}
-                    value={recipientName}
-                    onChange={(e) => setRecipientName(e.target.value)}
-                    disabled={busy}
-                  />
+                  <div className="hb-create-field">
+                    <label className="hb-field-label" htmlFor="recipient-name-input">
+                      <User size={13} /> Who are you shopping for? (private · only you see this)
+                    </label>
+                    <input
+                      id="recipient-name-input"
+                      type="text"
+                      className="hb-input hb-input-sans"
+                      placeholder="Private nickname"
+                      maxLength={60}
+                      value={recipientName}
+                      onChange={(e) => setRecipientName(e.target.value)}
+                      disabled={busy}
+                    />
+                  </div>
 
-                  <label className="hb-field-label" htmlFor="recipient-occasion-input" style={{ marginTop: 8 }}>
-                    Occasion note (optional · private)
-                  </label>
-                  <input
-                    id="recipient-occasion-input"
-                    type="text"
-                    className="hb-input hb-input-sans"
-                    placeholder="e.g. Dec 30"
-                    maxLength={40}
-                    value={occasion}
-                    onChange={(e) => setOccasion(e.target.value)}
-                    disabled={busy}
-                  />
+                  <div className="hb-create-field">
+                    <label className="hb-field-label" htmlFor="recipient-occasion-input">
+                      Occasion note (optional · private)
+                    </label>
+                    <input
+                      id="recipient-occasion-input"
+                      type="text"
+                      className="hb-input hb-input-sans"
+                      placeholder="Occasion"
+                      maxLength={40}
+                      value={occasion}
+                      onChange={(e) => setOccasion(e.target.value)}
+                      disabled={busy}
+                    />
+                  </div>
 
-                  <div style={{ marginTop: 12 }}>
+                  <div className="hb-create-field">
                     <span className="hb-field-label">
                       <Wallet size={13} /> Gift budget cap (optional · editable later)
                     </span>
@@ -366,7 +388,7 @@ export function CreateLinkModal({
                     <p style={{ color: '#ff9ba6', fontSize: 13.5, margin: '10px 0 0' }}>{error}</p>
                   )}
 
-                  <div style={{ display: 'flex', gap: 10, marginTop: 18, flexWrap: 'wrap' }}>
+                  <div className="hb-create-actions">
                     <motion.button
                       type="submit"
                       className="hb-btn-primary"

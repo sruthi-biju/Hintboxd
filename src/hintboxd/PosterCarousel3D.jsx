@@ -4,7 +4,14 @@ import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { POSTER_MANIFEST } from '../lib/poster-manifest.js';
 import { ResponsiveImage } from '../components/ResponsiveImage.jsx';
 
-export function PosterCarousel3D({ items, activeIndex, onChange }) {
+export function PosterCarousel3D({
+  items,
+  activeIndex,
+  onChange,
+  itemType = 'challenge',
+  ariaLabel = 'Challenge poster carousel',
+  renderRibbon,
+}) {
   const [viewportWidth, setViewportWidth] = useState(
     typeof window !== 'undefined' ? window.innerWidth : 1200,
   );
@@ -15,42 +22,48 @@ export function PosterCarousel3D({ items, activeIndex, onChange }) {
     return () => window.removeEventListener('resize', onResize);
   }, []);
 
+  const canNavigate = items.length > 1;
   useEffect(() => {
-    const onKey = (e) => {
-      if (e.target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) return;
-      if (e.key === 'ArrowLeft') {
+    if (!canNavigate) return;
+    const onKey = (event) => {
+      if (event.target?.closest?.('input, textarea, select, [contenteditable]')) return;
+      if (event.key === 'ArrowLeft') {
         onChange((activeIndex - 1 + items.length) % items.length);
-      } else if (e.key === 'ArrowRight') {
+      } else if (event.key === 'ArrowRight') {
         onChange((activeIndex + 1) % items.length);
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [activeIndex, items.length, onChange]);
+  }, [activeIndex, canNavigate, items.length, onChange]);
 
-  const step = (dir) => onChange((activeIndex + dir + items.length) % items.length);
+  const step = (dir) => {
+    if (canNavigate) onChange((activeIndex + dir + items.length) % items.length);
+  };
 
   // Responsive spacing so 320px/390px screens never overflow horizontally
   const xStep = viewportWidth <= 420 ? 92 : viewportWidth <= 760 ? 145 : 210;
   const active = items[activeIndex];
 
   return (
-    <div className="hb-carousel-stage" role="region" aria-label="Challenge poster carousel">
+    <div className="hb-carousel-stage" role="region" aria-label={ariaLabel}>
       <div
         className="hb-carousel-glow"
         style={{ background: active.accent }}
         aria-hidden="true"
       />
 
-      <motion.button
-        type="button"
-        className="hb-carousel-arrow left"
-        onClick={() => step(-1)}
-        whileTap={{ scale: 0.9 }}
-        aria-label="Previous challenge"
-      >
-        <ChevronLeft size={22} />
-      </motion.button>
+      {canNavigate && (
+        <motion.button
+          type="button"
+          className="hb-carousel-arrow left"
+          onClick={() => step(-1)}
+          whileTap={{ scale: 0.9 }}
+          aria-label={`Previous ${itemType}`}
+        >
+          <ChevronLeft size={22} />
+        </motion.button>
+      )}
 
       {items.map((item, idx) => {
         let offset = idx - activeIndex;
@@ -60,14 +73,14 @@ export function PosterCarousel3D({ items, activeIndex, onChange }) {
 
         const abs = Math.abs(offset);
         const isActive = offset === 0;
-        const hiddenFar = abs > 2;
+        if (abs > 2) return null;
 
         const x = offset * xStep * (abs === 2 ? 0.88 : 1);
         const scale = isActive ? 1.04 : abs === 1 ? 0.84 : 0.69;
         const rotateY = offset * -17;
         const rotateZ = offset * 2.2;
         const y = isActive ? -6 : abs === 1 ? 10 : 24;
-        const opacity = hiddenFar ? 0 : isActive ? 1 : abs === 1 ? 0.86 : 0.56;
+        const opacity = isActive ? 1 : abs === 1 ? 0.86 : 0.56;
         const zIndex = 20 - abs * 5;
 
         return (
@@ -96,7 +109,7 @@ export function PosterCarousel3D({ items, activeIndex, onChange }) {
               damping: 26,
               mass: 0.9,
             }}
-            drag="x"
+            drag={canNavigate ? 'x' : false}
             dragConstraints={{ left: 0, right: 0 }}
             dragElastic={0.18}
             onDragEnd={(_e, info) => {
@@ -118,29 +131,33 @@ export function PosterCarousel3D({ items, activeIndex, onChange }) {
             <ResponsiveImage
               className="hb-poster-img"
               src={item.poster}
-              entry={POSTER_MANIFEST[item.poster]}
-              alt={`${item.title} cover poster`}
+              entry={item.imageEntry || POSTER_MANIFEST[item.poster]}
+              alt=""
               sizes="(max-width: 640px) 72vw, 320px"
               loading={isActive ? 'eager' : 'lazy'}
               fetchPriority={isActive ? 'high' : undefined}
             />
-            <div className={`hb-poster-ribbon ${item.playable ? 'live' : ''}`}>
-              <span>{item.playable ? '● READY' : 'LOCKED'}</span>
-              <span>{item.badge}</span>
-            </div>
+            {renderRibbon ? renderRibbon(item) : (
+              <div className={`hb-poster-ribbon ${item.playable ? 'live' : ''}`}>
+                <span>{item.playable ? '● READY' : 'LOCKED'}</span>
+                <span>{item.badge}</span>
+              </div>
+            )}
           </motion.div>
         );
       })}
 
-      <motion.button
-        type="button"
-        className="hb-carousel-arrow right"
-        onClick={() => step(1)}
-        whileTap={{ scale: 0.9 }}
-        aria-label="Next challenge"
-      >
-        <ChevronRight size={22} />
-      </motion.button>
+      {canNavigate && (
+        <motion.button
+          type="button"
+          className="hb-carousel-arrow right"
+          onClick={() => step(1)}
+          whileTap={{ scale: 0.9 }}
+          aria-label={`Next ${itemType}`}
+        >
+          <ChevronRight size={22} />
+        </motion.button>
+      )}
     </div>
   );
 }

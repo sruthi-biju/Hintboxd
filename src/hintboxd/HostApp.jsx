@@ -118,6 +118,7 @@ export function HostApp() {
   const [activeIndex, setActiveIndex] = useState(0);
   const [preview, setPreview] = useState(null);
   const [createModalOpen, setCreateModalOpen] = useState(false);
+  const [createEntryStep, setCreateEntryStep] = useState('intro');
   const [createError, setCreateError] = useState('');
   const createIdemRef = useRef('');
 
@@ -510,16 +511,15 @@ export function HostApp() {
   };
 
   const openCreateModal = () => {
-    if (!user) {
-      openLoginModal(
-        'Sign in with your email to create a quiz link. You can keep up to 3 active links synced across all your devices.',
-        'create',
-      );
-      return;
-    }
     createIdemRef.current = generateIdempotencyKey();
     setCreateError('');
+    setCreateEntryStep('intro');
     setCreateModalOpen(true);
+  };
+
+  const signInToStartQuiz = () => {
+    setCreateModalOpen(false);
+    openLoginModal('Sign in to save your challenger score and create a quiz link.', 'start-challenge');
   };
 
   const handleAuthenticated = async (authData) => {
@@ -535,9 +535,10 @@ export function HostApp() {
 
     await refreshMyLinksStatuses({ force: true, isSignedIn: true });
 
-    if (nextAction === 'create') {
+    if (nextAction === 'create' || nextAction === 'start-challenge') {
       createIdemRef.current = generateIdempotencyKey();
       setCreateError('');
+      setCreateEntryStep(nextAction === 'start-challenge' ? 'quiz' : 'intro');
       setCreateModalOpen(true);
     } else if (nextAction === 'links') {
       goStudio('links');
@@ -2107,11 +2108,13 @@ export function HostApp() {
 
           <CreateLinkModal
             open={createModalOpen}
+            initialStep={createEntryStep}
             busy={busy}
             error={createError}
             activeLinkCount={activeLinkCount}
             maxActiveLinks={maxActiveLinks}
             challengerProfile={user?.challengerProfile || null}
+            onSignInToStart={user ? undefined : signInToStartQuiz}
             onSaveChallengerScore={handleSaveChallengerScore}
             onOpenMyLinks={() => goStudio('links')}
             onClose={() => setCreateModalOpen(false)}
