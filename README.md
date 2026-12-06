@@ -1,41 +1,49 @@
 # Hintboxd
 
-Play first. Pick later.
+Find the right gift without asking.
 
-Hintboxd pairs two intentionally **completely different visual worlds** so the surprise never leaks:
-1. **Hintboxd (`/` and `/host/`):** A dark, moody, cinema-poster studio inspired by vintage pulp paperbacks and editorial game UIs — featuring an interactive 3D cover-flow challenge carousel, curved arc gallery, animated Persona-style stat meters, evidence-linked gift clues, and an itemised decision receipt.
-2. **QuizPop! (`/play.html` and `/play.html#<P>`):** A completely separate, bright, playful BuzzFeed-meets-candy-pop viral quiz site (graph-paper cream, scalloped cherry-pink header, animated rolling cash counter, pastel choice cards, rubber-stamp reactions, and confetti verdict) with **zero Hintboxd branding and zero gift/host code in its bundle**.
+Hintboxd pairs two intentionally **completely separate visual worlds** so the surprise never leaks:
+1. **Hintboxd (`/` and `/host/`):** A warm dark editorial gifting atelier where a giver clicks **Find a gift**, picks an optional INR budget and local nickname, creates a one-time quiz link, and later opens a mobile-first shortlist (1 strongest gift idea + up to 2 compact alternatives, INR price bands, single-slot **Replace**, **I'll pick this** + Undo, and a collapsed **Why these?** evidence drawer).
+2. **QuizPop! (`/play.html` and `/play.html#<P>`):** A completely separate, bright, playful visual quiz experience (`Broke Club` — *$10M visual challenge*) with **zero Hintboxd branding, zero gift copy, and zero host code in its built bundle**. Players always see their complete personality result locally first, with equal-prominence **Share choices** vs **Keep private**, truthful upfront sharing disclosure, and post-share **Withdraw shared choices**.
 
 ## Routes
 
 | Route | Brand / Design | Purpose |
 |---|---|---|
-| `/` | Dark **Hintboxd** cinema showcase | Neutral game showcase with 3D cover-flow carousel (zero gift copy). Automatically routes legacy `/#<hostSecret>` bookmarks to `/host/#<hostSecret>` without query params. |
-| `/host/` & `/host/#<hostSecret>` | Dark **Hintboxd** Host Studio | `noindex, nofollow`. `Discover`, `Quiz library`, and `My links` tabs; create challenges, copy player vs. private host links, refresh results, view animated outcome HUD + evidence-linked gift clues + itemised receipt, and delete challenges. |
-| `/play.html` & `/play.html#<playerToken>` | Bright **QuizPop!** BuzzFeed-style quiz | Standalone player experience. Full local verdict visible before sharing; explicit **Play without sharing** option; optional **Share all choices with challenger** action. |
-| `POST /.netlify/functions/results` | Serverless API | Backed by `@netlify/blobs` (`rounds` store, strong consistency). Replays runs server-side, enforces conditional writes (`onlyIfNew` / `onlyIfMatch`), and decodes legacy v1 records without mutation. |
+| `/` | Dark **Hintboxd** Host Studio | Giver entry with **Find a gift**, preselected active `Broke Club` cover, local interactive quiz preview, **How it works**, **Quiz library**, and **My links**. Routes legacy `/#<hostSecret>` bookmarks to `/host/#<hostSecret>` without query params. |
+| `/host/` & `/host/#<hostSecret>` | Dark **Hintboxd** Host Studio | `noindex, nofollow`, `Cache-Control: private, no-store`. Uses `HttpOnly` guest sessions + CSRF protection, bounded waiting refresh (no unbounded polling), INR shortlist controls, `Revoke & replace link`, and separate `Forget on this device` vs `Delete report everywhere`. |
+| `/play.html` & `/play.html#<playerToken>` | Bright **QuizPop!** visual quiz | Independent player route. Cleans `#<playerToken>` from the address bar into `sessionStorage`, checks invite availability via allowlisted `resolve`, runs 100% locally until explicit opt-in **Share choices**, supports **Keep private**, **Withdraw shared choices**, offline retry with idempotency keys, and allowlisted PNG scorecard export. |
+| `POST /.netlify/functions/results` | Serverless API | Backed by `@netlify/blobs` (`rounds` store, strong consistency). Enforces 16 KiB stream cap, `HttpOnly` sessions + CSRF + Origin allowlist, shared rate limits (`429` + `Retry-After`), 30-day expiry, conditional writes (`onlyIfNew` / `onlyIfMatch`), and non-mutating legacy v1/v2 decoding. |
 
 ## Project Structure
 
 - `index.html`, `host/index.html`, `play.html` — Three isolated Vite multi-page React entry points
-- `src/hintboxd/` — Dark cinematic Hintboxd React components (`HintboxdLogo`, `PosterCarousel3D`, `ArcGallery`, `PreviewModal`, `HintboxdHomeApp`, `HostApp`) and styles
-- `src/quizpop/` — Bright BuzzFeed-style player quiz React components (`QuizPopApp`, `AnimatedCashCounter`, `ConfettiBurst`) and styles
-- `src/lib/broke-club-v1.js` — Frozen `broke-club` v1 single source of truth (30 questions, pricing, aura, day formula, verdicts, roasts, currency formatter, `replayRun`)
-- `src/lib/host-analysis.js` — Host-only structured gift clue engine (imported only by `/host/` and tests)
-- `src/lib/record-codec.js` — Schema v2 record builder & non-mutating legacy v1 decoder
-- `src/lib/challenges-catalog.js`, `src/lib/client-utils.js`, `src/lib/host-storage.js` — Shared utilities & local host bookmark helpers
-- `public/posters/` — Custom vintage pulp cover illustrations (`broke-club.jpg`, `aura-check.jpg`, `survival-mode.jpg`, `night-shift.jpg`, `main-character.jpg`)
-- `netlify/functions/results.mjs` — Serverless API handler
-- `test/` — Automated Node test suite (22 tests)
+- `src/hintboxd/` — Hintboxd React components (`HostApp`, `GiftHero`, `CreateLinkModal`, `PreviewModal`, `ShortlistReport`, `ClueArcShowcase`, `HowItWorksTutorial`, `ScrollBackdrop`, `HintboxdFooter`, `PosterCarousel3D`)
+- `src/quizpop/` — Standalone QuizPop! components (`QuizPopApp`, `AnimatedCashCounter`, `ConfettiBurst`)
+- `src/components/ResponsiveImage.jsx` — `<picture>` wrapper for responsive AVIF/WebP/JPEG fallback rendering
+- `src/lib/` — Pure core modules:
+  - `broke-club-v1.js` (frozen 30Q ₹100cr legacy edition) & `broke-club-v2.js` (active 15Q `$10M` visual edition)
+  - `quiz-registry.js` (allowlisted immutable public quiz & version registry)
+  - `gift-catalogue.js` (curated India-first INR gift catalogue with paise minor units & CI validation)
+  - `gift-engine.js` (pure deterministic shortlist engine + `host_observation` future adapter)
+  - `host-analysis.js`, `record-codec.js` (schema v3 + legacy v1/v2 decoder), `challenges-catalog.js`, `client-utils.js`, `host-storage.js`
+  - `quiz-art-manifest.js` (isolated player art manifest) & `poster-manifest.js` (host poster manifest)
+- `public/posters/`, `public/quiz-art/`, `public/optimized/` — Source JPEGs + generated 320/640/960w AVIF/WebP and progressive JPEG fallbacks
+- `netlify/functions/results.mjs` — Hardened serverless API handler
+- `scripts/` — `optimize-images.mjs`, `load-test.mjs` (local disposable-store burst harness), `k6-staging.js` (staging burst test)
+- `test/` — Automated Node test suite (41 tests)
+- `docs/hintboxd-v1/` — V1.1 handoffs, `baseline.md`, and `IMPLEMENTATION-REPORT.md`
 
-## Local Setup
+## Local Setup & Verification
 
 Requirements: Node.js 20+ LTS and npm.
 
 ```bash
 npm install
+npm run optimize:images   # regenerate responsive AVIF/WebP variants if artwork changes
 npm run build
-npm test
+npm test                  # 41 automated unit, API, integration, guardrail, and asset tests
+npm run load-test         # local disposable-store synthetic concurrency & burst test
 ```
 
 For fast UI development (hot reload):
@@ -50,21 +58,11 @@ For full local testing including Netlify Functions and local Blobs emulation:
 npm run dev:netlify
 ```
 
-Open:
-- Host Studio: `http://localhost:8888/host/` (or Vite port for UI-only preview)
-- Neutral Hintboxd showcase: `http://localhost:8888/`
-- BuzzFeed-style Player Quiz: `http://localhost:8888/play.html`
+## Staging Deployment & Capacity Testing
 
-## Deploying to Netlify
-
-1. Import this GitHub repository in Netlify (**Add new project → Import an existing project**).
-2. `netlify.toml` configures the build automatically:
-   - **Build command:** `npm run build`
-   - **Publish directory:** `dist`
-   - **Functions directory:** `netlify/functions`
-3. After deploying, run a disposable HTTPS smoke test (create in `/host/`, play in an incognito window via `/play.html#<P>`, verify result before sharing, submit, refresh host report, redeploy to confirm persistence, then delete the disposable challenge).
+See [docs/hintboxd-v1/IMPLEMENTATION-REPORT.md](docs/hintboxd-v1/IMPLEMENTATION-REPORT.md) for full staging deployment, `k6` burst testing (`scripts/k6-staging.js`), credit-monitoring thresholds, and rollback instructions.
 
 ## Privacy & Token Hygiene
 
-- Never paste real `#H` or `#P` tokens into git commits, screenshots, logs, issues, or AI prompts.
-- Delete challenges from `/host/#<H>` once you are done using them.
+- Never paste real `#H`, `#P`, session cookie, or withdrawal tokens into git commits, screenshots, logs, issues, or prompts.
+- Invitations expire automatically after 30 days, players can withdraw shared choices at any time via their withdrawal receipt, and hosts can revoke or permanently delete reports from **My links**.
