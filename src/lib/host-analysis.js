@@ -13,6 +13,7 @@ import {
   TOTAL_QUESTIONS as V2_TOTAL_QUESTIONS,
   replayRun as replayRunV2,
 } from './broke-club-v2.js';
+import { buildQuizEvidence, recommendGifts } from './gift-engine.js';
 
 export const ANALYSIS_VERSION = 4;
 
@@ -621,7 +622,7 @@ function buildBeginnerChecklist({ strongClues, isolatedHints, colourCue, flexCue
   return checklist;
 }
 
-export function analyzeSubmission(answersOrOutcome, { quizVersion = null } = {}) {
+export function analyzeSubmission(answersOrOutcome, { quizVersion = null, constraints = {} } = {}) {
   let outcome;
   if (Array.isArray(answersOrOutcome)) {
     const inferredVersion = quizVersion || (answersOrOutcome.length <= 15 ? V2_VERSION : 1);
@@ -825,11 +826,16 @@ export function analyzeSubmission(answersOrOutcome, { quizVersion = null } = {})
     flexCue,
   });
 
+  const evidence = buildQuizEvidence(outcome);
+  const shortlist = recommendGifts(evidence, constraints);
+
   return {
     analysisVersion: ANALYSIS_VERSION,
     quizId: QUIZ_ID,
     quizVersion: version,
     valid: true,
+    evidence,
+    shortlist,
     strongClues,
     isolatedHints,
     practicalNotes,
