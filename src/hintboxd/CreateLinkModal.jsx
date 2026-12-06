@@ -14,7 +14,6 @@ import { ResponsiveImage } from '../components/ResponsiveImage.jsx';
 
 export function CreateLinkModal({
   open,
-  initialStep = 'intro',
   busy,
   error,
   activeLinkCount = 0,
@@ -32,7 +31,7 @@ export function CreateLinkModal({
   const [budgetMaxInr, setBudgetMaxInr] = useState(null);
 
   // Challenger-plays-first mini quiz state
-  const [step, setStep] = useState(initialStep);
+  const [step, setStep] = useState('intro');
   const [qIdx, setQIdx] = useState(0);
   const [cash, setCash] = useState(STARTING_CASH);
   const [aura, setAura] = useState(0);
@@ -43,10 +42,11 @@ export function CreateLinkModal({
 
   const atLimit = activeLinkCount >= maxActiveLinks;
   const activeScore = localScore || challengerProfile || null;
-  const playingQuiz = step === 'quiz';
+  const showIntro = step === 'intro' || Boolean(onSignInToStart);
+  const playingQuiz = !showIntro && step === 'quiz';
 
   useEffect(() => {
-    if (open) {
+    if (!open) {
       setRecipientName('');
       setOccasion('');
       setBudgetMaxInr(null);
@@ -57,9 +57,9 @@ export function CreateLinkModal({
       setCash(STARTING_CASH);
       setAura(0);
       setAnswers([]);
-      setStep(initialStep);
+      setStep('intro');
     }
-  }, [open, initialStep]);
+  }, [open]);
 
   const startQuiz = () => {
     if (onSignInToStart) {
@@ -196,7 +196,7 @@ export function CreateLinkModal({
                   </button>
                 </div>
               </div>
-            ) : step === 'intro' ? (
+            ) : showIntro ? (
               <div className="hb-create-intro">
                 <h2>Let’s get your score to challenge your friend</h2>
                 <p>Play the quiz, then send your friend a link so they can try to beat your score.</p>
@@ -204,7 +204,7 @@ export function CreateLinkModal({
                   <button type="button" className="hb-btn-primary" onClick={startQuiz}>
                     <Play size={15} /> Start quiz
                   </button>
-                  {activeScore && (
+                  {activeScore && !onSignInToStart && (
                     <button type="button" className="hb-btn-secondary" onClick={() => setStep('details')}>
                       Use my saved score
                     </button>
@@ -291,7 +291,7 @@ export function CreateLinkModal({
                         type="button"
                         className="hb-btn-secondary hb-create-replay"
                         disabled={busy || savingScore}
-                        onClick={startQuiz}
+                        onClick={() => setStep('intro')}
                       >
                         <RotateCcw size={12} /> Replay my score
                       </button>

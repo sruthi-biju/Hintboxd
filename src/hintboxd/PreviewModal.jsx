@@ -12,9 +12,8 @@ import { QUIZ_ART_MANIFEST } from '../lib/quiz-art-manifest.js';
 import { POSTER_MANIFEST } from '../lib/poster-manifest.js';
 import { ResponsiveImage } from '../components/ResponsiveImage.jsx';
 
-export function PreviewModal({ challenge, startPlaying = false, onClose, actionLabel, onAction }) {
-  const [playOverride, setPlayingLocal] = useState(null);
-  const playingLocal = playOverride ?? startPlaying;
+export function PreviewModal({ challenge, onClose, actionLabel, onAction }) {
+  const [playingLocal, setPlayingLocal] = useState(false);
   const [qIdx, setQIdx] = useState(0);
   const [cash, setCash] = useState(STARTING_CASH);
   const [aura, setAura] = useState(0);
@@ -22,7 +21,7 @@ export function PreviewModal({ challenge, startPlaying = false, onClose, actionL
 
   useEffect(() => {
     if (!challenge) {
-      setPlayingLocal(null);
+      setPlayingLocal(false);
       setQIdx(0);
       setCash(STARTING_CASH);
       setAura(0);

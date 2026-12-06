@@ -116,9 +116,8 @@ export function HostApp() {
 
   const [tab, setTab] = useState('discover');
   const [activeIndex, setActiveIndex] = useState(0);
-  const [preview, setPreview] = useState(null);
+  const [previewChallenge, setPreviewChallenge] = useState(null);
   const [createModalOpen, setCreateModalOpen] = useState(false);
-  const [createEntryStep, setCreateEntryStep] = useState('intro');
   const [createError, setCreateError] = useState('');
   const createIdemRef = useRef('');
 
@@ -513,13 +512,12 @@ export function HostApp() {
   const openCreateModal = () => {
     createIdemRef.current = generateIdempotencyKey();
     setCreateError('');
-    setCreateEntryStep('intro');
     setCreateModalOpen(true);
   };
 
   const signInToStartQuiz = () => {
     setCreateModalOpen(false);
-    openLoginModal('Sign in to save your challenger score and create a quiz link.', 'start-challenge');
+    openLoginModal('Sign in to save your challenger score and create a quiz link.', 'create');
   };
 
   const handleAuthenticated = async (authData) => {
@@ -535,10 +533,9 @@ export function HostApp() {
 
     await refreshMyLinksStatuses({ force: true, isSignedIn: true });
 
-    if (nextAction === 'create' || nextAction === 'start-challenge') {
+    if (nextAction === 'create' && authData.user) {
       createIdemRef.current = generateIdempotencyKey();
       setCreateError('');
-      setCreateEntryStep(nextAction === 'start-challenge' ? 'quiz' : 'intro');
       setCreateModalOpen(true);
     } else if (nextAction === 'links') {
       goStudio('links');
@@ -1439,7 +1436,7 @@ export function HostApp() {
                                 className="hb-btn-secondary"
                                 whileHover={{ scale: 1.02 }}
                                 whileTap={{ scale: 0.97 }}
-                                onClick={() => setPreview({ challenge: active })}
+                                onClick={() => setPreviewChallenge(active)}
                               >
                                 <Play size={14} /> Preview disguise
                               </motion.button>
@@ -1536,7 +1533,7 @@ export function HostApp() {
                             type="button"
                             className="hb-btn-secondary hb-lib-preview"
                             style={{ padding: '9px 12px', fontSize: 13 }}
-                            onClick={() => setPreview({ challenge: item, startPlaying: item.playable })}
+                            onClick={() => setPreviewChallenge(item)}
                             aria-label={`View ${item.title} preview`}
                             aria-haspopup="dialog"
                           >
@@ -2091,24 +2088,22 @@ export function HostApp() {
 
           <HintboxdFooter
             onNavigateTab={(nextTab) => goStudio(nextTab)}
-            onPreviewChallenge={(challenge) => setPreview({ challenge })}
+            onPreviewChallenge={setPreviewChallenge}
             onOpenPolicy={openPolicy}
           />
 
           <PreviewModal
-            challenge={preview?.challenge}
-            startPlaying={preview?.startPlaying}
-            onClose={() => setPreview(null)}
+            challenge={previewChallenge}
+            onClose={() => setPreviewChallenge(null)}
             actionLabel={busy ? 'Creating…' : 'Find a gift →'}
             onAction={() => {
-              setPreview(null);
+              setPreviewChallenge(null);
               openCreateModal();
             }}
           />
 
           <CreateLinkModal
             open={createModalOpen}
-            initialStep={createEntryStep}
             busy={busy}
             error={createError}
             activeLinkCount={activeLinkCount}
