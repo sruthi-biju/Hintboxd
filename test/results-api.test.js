@@ -64,36 +64,30 @@ function extractCookiePair(res) {
   return raw.split(';')[0];
 }
 
-function createTestInbox() {
-  const sent = new Map();
-  const sendEmailFn = async ({ to, code }) => {
-    sent.set(to, code);
-    return { ok: true, mode: 'email' };
-  };
-  return { sent, sendEmailFn };
+async function signUpEmail(handler, email, password = 'Password123', { ip = '198.51.100.10' } = {}) {
+  const res = await handler(
+    makeRequest(
+      { action: 'auth_signup', email, password, acceptedPolicies: true },
+      { headers: { 'x-nf-client-connection-ip': ip } },
+    ),
+  );
+  assert.equal(res.status, 200, `auth_signup for ${email} failed`);
+  const cookie = extractCookiePair(res);
+  const data = await res.json();
+  return { cookie, csrfToken: data.csrfToken, user: data.user, data, res };
 }
 
-async function signInEmail(handler, inbox, email, { ip = '198.51.100.10' } = {}) {
-  const reqRes = await handler(
+async function signInEmail(handler, email, password = 'Password123', { ip = '198.51.100.10' } = {}) {
+  const res = await handler(
     makeRequest(
-      { action: 'auth_request', email, acceptedPolicies: true },
+      { action: 'auth_login', email, password },
       { headers: { 'x-nf-client-connection-ip': ip } },
     ),
   );
-  assert.equal(reqRes.status, 200, `auth_request for ${email} failed`);
-  const code = inbox.sent.get(email.toLowerCase());
-  assert.match(code, /^\d{6}$/);
-
-  const verRes = await handler(
-    makeRequest(
-      { action: 'auth_verify', email, code, acceptedPolicies: true },
-      { headers: { 'x-nf-client-connection-ip': ip } },
-    ),
-  );
-  assert.equal(verRes.status, 200, `auth_verify for ${email} failed`);
-  const cookie = extractCookiePair(verRes);
-  const data = await verRes.json();
-  return { cookie, csrfToken: data.csrfToken, user: data.user, data, verRes };
+  assert.equal(res.status, 200, `auth_login for ${email} failed`);
+  const cookie = extractCookiePair(res);
+  const data = await res.json();
+  return { cookie, csrfToken: data.csrfToken, user: data.user, data, res };
 }
 
 const V2_CHEAPEST_RUN = simulateV2((q) => {
@@ -122,14 +116,12 @@ const V1_EXPENSIVE_RUN = simulateV1((q) => {
   return best;
 }).answers;
 
-test('Email OTP auth required for create, 5-attempt lockout, single-use OTP, and fail-closed without email provider', async () => {
+test('Email+password auth: required for create, scrypt hash stored, weak password rejected, duplicate signup 409, 5-attempt lockout, and password change rotates sessions', async () => {
   const store = createMemoryBlobStore();
-  const inbox = createTestInbox();
   let now = new Date('2026-12-06T00:00:00.000Z');
   const handler = createResultsHandler({
     getStoreFn: () => store,
     nowFn: () => now,
-    sendEmailFn: inbox.sendEmailFn,
   });
 
   // 1. Unauthenticated create is rejected with 401 auth_required
@@ -137,78 +129,89 @@ test('Email OTP auth required for create, 5-attempt lockout, single-use OTP, and
   assert.equal(unauthCreate.status, 401);
   assert.equal((await unauthCreate.json()).error, 'auth_required');
 
-  // 2. Unauthenticated session check returns authenticated: false without setting cookie
+  // 2. Unauthenticated session returns authenticated: false without setting cookie
   const anonSess = await handler(makeRequest({ action: 'session' }));
   assert.equal(anonSess.status, 200);
   assert.equal((await anonSess.json()).authenticated, false);
   assert.equal(anonSess.headers.get('set-cookie'), null);
 
-  // 3. New account requires accepting policies
-  const noPol = await handler(makeRequest({ action: 'auth_request', email: 'new@example.com', acceptedPolicies: false }));
+  // 3. Signup requires strong password and acceptedPolicies
+  const weakPw = await handler(
+    makeRequest({ action: 'auth_signup', email: 'new@example.com', password: 'short', acceptedPolicies: true }),
+  );
+  assert.equal(weakPw.status, 400);
+  assert.equal((await weakPw.json()).error, 'weak_password');
+
+  const noPol = await handler(
+    makeRequest({ action: 'auth_signup', email: 'new@example.com', password: 'Password123', acceptedPolicies: false }),
+  );
   assert.equal(noPol.status, 400);
   assert.equal((await noPol.json()).error, 'policies_required');
 
-  // 4. Request OTP and verify 5 wrong attempts lock out the code
-  const okReq = await handler(makeRequest({ action: 'auth_request', email: 'new@example.com', acceptedPolicies: true }));
-  assert.equal(okReq.status, 200);
-  const firstCode = inbox.sent.get('new@example.com');
-  const wrongCode = firstCode === '000000' ? '111111' : '000000';
+  // 4. Successful signup sets HttpOnly+SameSite=Lax+Secure cookie and NEVER stores plaintext password
+  const dev1 = await signUpEmail(handler, 'new@example.com', 'Password123', { ip: '198.51.100.1' });
+  assert.match(dev1.res.headers.get('set-cookie'), /HttpOnly/);
+  assert.match(dev1.res.headers.get('set-cookie'), /SameSite=Lax/);
+  assert.match(dev1.res.headers.get('set-cookie'), /Secure/);
 
-  for (let i = 0; i < 4; i++) {
-    const r = await handler(makeRequest({ action: 'auth_verify', email: 'new@example.com', code: wrongCode, acceptedPolicies: true }));
-    assert.equal(r.status, 400);
-    assert.equal((await r.json()).error, 'incorrect_code');
-  }
-  const fifth = await handler(makeRequest({ action: 'auth_verify', email: 'new@example.com', code: wrongCode, acceptedPolicies: true }));
-  assert.equal(fifth.status, 400);
-  assert.equal((await fifth.json()).error, 'code_locked');
+  const storedAcct = store._entries.get(`acct:${sha256('new@example.com')}`).data;
+  assert.equal(storedAcct.passwordHash.algo, 'scrypt');
+  assert.notEqual(storedAcct.passwordHash.hash, 'Password123');
+  assert.doesNotMatch(JSON.stringify(storedAcct), /Password123/);
 
-  // Original code no longer works after lockout
-  const afterLock = await handler(makeRequest({ action: 'auth_verify', email: 'new@example.com', code: firstCode, acceptedPolicies: true }));
-  assert.equal(afterLock.status, 400);
-
-  // 5. Fresh OTP works ONCE and cannot be replayed
-  const auth = await signInEmail(handler, inbox, 'new@example.com');
-  assert.match(auth.verRes.headers.get('set-cookie'), /HttpOnly/);
-  assert.match(auth.verRes.headers.get('set-cookie'), /SameSite=Lax/);
-  assert.match(auth.verRes.headers.get('set-cookie'), /Secure/);
-
-  const replayOtp = await handler(
-    makeRequest({ action: 'auth_verify', email: 'new@example.com', code: inbox.sent.get('new@example.com'), acceptedPolicies: true }),
+  // 5. Duplicate signup returns 409 email_exists
+  const dup = await handler(
+    makeRequest({ action: 'auth_signup', email: 'new@example.com', password: 'AnotherPassword9', acceptedPolicies: true }),
   );
-  assert.equal(replayOtp.status, 400);
+  assert.equal(dup.status, 409);
+  assert.equal((await dup.json()).error, 'email_exists');
 
-  // 6. Live non-localhost deploy without RESEND_API_KEY fails closed with 503 and NEVER leaks devCode
-  const prevKey = process.env.RESEND_API_KEY;
-  delete process.env.RESEND_API_KEY;
-  try {
-    const liveHandler = createResultsHandler({ getStoreFn: () => store });
-    const liveRes = await liveHandler(
-      makeRequest(
-        { action: 'auth_request', email: 'prod@example.com', acceptedPolicies: true },
-        { url: 'https://hintboxd.netlify.app/.netlify/functions/results' },
-      ),
+  // 6. 5 consecutive wrong passwords trigger 15-min lockout (429 account_locked)
+  for (let i = 0; i < 4; i++) {
+    const wrong = await handler(
+      makeRequest({ action: 'auth_login', email: 'new@example.com', password: 'WrongPassword9' }),
     );
-    assert.equal(liveRes.status, 503);
-    const liveBody = await liveRes.json();
-    assert.equal(liveBody.error, 'email_provider_unconfigured');
-    assert.equal(liveBody.devCode, undefined);
-  } finally {
-    if (prevKey !== undefined) process.env.RESEND_API_KEY = prevKey;
+    assert.equal(wrong.status, 401);
   }
+  const fifth = await handler(
+    makeRequest({ action: 'auth_login', email: 'new@example.com', password: 'WrongPassword9' }),
+  );
+  assert.equal(fifth.status, 429);
+  assert.equal((await fifth.json()).error, 'account_locked');
+
+  // Locked account rejects even correct password until lockout window passes
+  const whileLocked = await handler(
+    makeRequest({ action: 'auth_login', email: 'new@example.com', password: 'Password123' }),
+  );
+  assert.equal(whileLocked.status, 429);
+
+  // Advance 16 minutes -> lockout clears and login succeeds on Device 2
+  now = new Date('2026-12-06T00:16:00.000Z');
+  const dev2 = await signInEmail(handler, 'new@example.com', 'Password123', { ip: '198.51.100.2' });
+
+  // 7. Changing password on Device 2 invalidates Device 1's session immediately
+  const chPw = await handler(
+    makeRequest(
+      { action: 'auth_change_password', currentPassword: 'Password123', newPassword: 'NewPassword456' },
+      { headers: { Cookie: dev2.cookie, 'X-CSRF-Token': dev2.csrfToken } },
+    ),
+  );
+  assert.equal(chPw.status, 200);
+  const dev1After = await (
+    await handler(makeRequest({ action: 'session' }, { headers: { Cookie: dev1.cookie } }))
+  ).json();
+  assert.equal(dev1After.authenticated, false);
 });
 
-test('Max 3 active links cap, slot freeing on revoke/delete/expiry, cross-device sync, sign-out all devices, and account deletion', async () => {
+test('Max 3 active links cap, slot freeing on revoke/delete, cross-device sync, sign-out all devices, and password-confirmed account deletion', async () => {
   const store = createMemoryBlobStore();
-  const inbox = createTestInbox();
   let now = new Date('2026-12-06T00:00:00.000Z');
   const handler = createResultsHandler({
     getStoreFn: () => store,
     nowFn: () => now,
-    sendEmailFn: inbox.sendEmailFn,
     rateLimits: {
-      auth_request: { limit: 20, windowMs: 60_000 },
-      auth_verify: { limit: 20, windowMs: 60_000 },
+      auth_signup: { limit: 20, windowMs: 60_000 },
+      auth_login: { limit: 20, windowMs: 60_000 },
       create: { limit: 20, windowMs: 60_000 },
       read: { limit: 100, windowMs: 60_000 },
       list: { limit: 100, windowMs: 60_000 },
@@ -218,8 +221,8 @@ test('Max 3 active links cap, slot freeing on revoke/delete/expiry, cross-device
     },
   });
 
-  // Device 1 signs in as alice@example.com
-  const dev1 = await signInEmail(handler, inbox, 'alice@example.com', { ip: '198.51.100.1' });
+  // Device 1 signs up as alice@example.com
+  const dev1 = await signUpEmail(handler, 'alice@example.com', 'AlicePass123', { ip: '198.51.100.1' });
 
   // Create 3 active links -> all succeed
   const created = [];
@@ -281,8 +284,8 @@ test('Max 3 active links cap, slot freeing on revoke/delete/expiry, cross-device
   assert.equal(resolveBody.email, undefined);
   assert.equal(resolveBody.accountId, undefined);
 
-  // Device 2 logs into the SAME email (fresh device, fresh cookie) -> sees ALL 3 links + synced hostMeta!
-  const dev2 = await signInEmail(handler, inbox, 'alice@example.com', { ip: '198.51.100.2' });
+  // Device 2 signs in with the SAME email + password -> sees ALL 3 links + synced hostMeta!
+  const dev2 = await signInEmail(handler, 'alice@example.com', 'AlicePass123', { ip: '198.51.100.2' });
   const listDev2 = await (
     await handler(makeRequest({ action: 'list' }, { headers: { Cookie: dev2.cookie } }))
   ).json();
@@ -315,7 +318,7 @@ test('Max 3 active links cap, slot freeing on revoke/delete/expiry, cross-device
   assert.equal(fourthAfterRevoke.status, 200);
   assert.equal((await fourthAfterRevoke.json()).activeLinkCount, 3);
 
-  // Deleting Link 3 frees a slot -> creating Link 5 succeeds!
+  // Deleting Link 3 frees a slot
   const delRes = await handler(
     makeRequest(
       { action: 'delete', invitationId: created[2].invitationId },
@@ -339,19 +342,19 @@ test('Max 3 active links cap, slot freeing on revoke/delete/expiry, cross-device
   ).json();
   assert.equal(dev1SessAfter.authenticated, false);
 
-  // Sign back in on Device 3 and permanently delete account + all links
-  const dev3 = await signInEmail(handler, inbox, 'alice@example.com', { ip: '198.51.100.3' });
-  const badDelAcct = await handler(
+  // Sign back in on Device 3 and permanently delete account + all links (requires email + password)
+  const dev3 = await signInEmail(handler, 'alice@example.com', 'AlicePass123', { ip: '198.51.100.3' });
+  const wrongPwDel = await handler(
     makeRequest(
-      { action: 'auth_delete_account', confirmEmail: 'wrong@example.com' },
+      { action: 'auth_delete_account', confirmEmail: 'alice@example.com', password: 'WrongPassword1' },
       { headers: { Cookie: dev3.cookie, 'X-CSRF-Token': dev3.csrfToken } },
     ),
   );
-  assert.equal(badDelAcct.status, 400);
+  assert.equal(wrongPwDel.status, 401);
 
   const goodDelAcct = await handler(
     makeRequest(
-      { action: 'auth_delete_account', confirmEmail: 'alice@example.com' },
+      { action: 'auth_delete_account', confirmEmail: 'alice@example.com', password: 'AlicePass123' },
       { headers: { Cookie: dev3.cookie, 'X-CSRF-Token': dev3.csrfToken } },
     ),
   );
@@ -367,15 +370,13 @@ test('Max 3 active links cap, slot freeing on revoke/delete/expiry, cross-device
 
 test('Host session, cross-owner isolation (A vs B), CSRF check, resolve allowlist, withdrawal, and delete', async () => {
   const store = createMemoryBlobStore();
-  const inbox = createTestInbox();
   const handler = createResultsHandler({
     getStoreFn: () => store,
     nowFn: () => new Date('2026-12-06T00:00:00.000Z'),
-    sendEmailFn: inbox.sendEmailFn,
   });
 
-  const ownerA = await signInEmail(handler, inbox, 'owner-a@example.com', { ip: '198.51.100.11' });
-  const ownerB = await signInEmail(handler, inbox, 'owner-b@example.com', { ip: '198.51.100.12' });
+  const ownerA = await signUpEmail(handler, 'owner-a@example.com', 'OwnerAPass1', { ip: '198.51.100.11' });
+  const ownerB = await signUpEmail(handler, 'owner-b@example.com', 'OwnerBPass1', { ip: '198.51.100.12' });
 
   // Missing CSRF rejected on session create
   const noCsrf = await handler(
@@ -410,7 +411,7 @@ test('Host session, cross-owner isolation (A vs B), CSRF check, resolve allowlis
   assert.equal(bodyA2.invitationId, bodyA1.invitationId);
   assert.equal(bodyA2.playerToken, bodyA1.playerToken);
 
-  // Cross-owner isolation: Owner B CANNOT read, update_meta, revoke, or delete Owner A's invitation
+  // Cross-owner isolation
   for (const act of ['read', 'update_meta', 'revoke', 'delete']) {
     const cross = await handler(
       makeRequest(
@@ -501,7 +502,7 @@ test('Host session, cross-owner isolation (A vs B), CSRF check, resolve allowlis
   );
   assert.equal(badWithdraw.status, 403);
 
-  // Valid withdrawal removes answers & derived clues immediately (and frees an active link slot!)
+  // Valid withdrawal removes answers & frees an active link slot
   const withdrawRes = await handler(
     makeRequest({
       action: 'withdraw',
@@ -552,13 +553,11 @@ test('20 simultaneous competing writes yield exactly 1 winner and 19 conflicts',
     },
   });
 
-  const inbox = createTestInbox();
   const handler = createResultsHandler({
     getStoreFn: () => store,
-    sendEmailFn: inbox.sendEmailFn,
     rateLimits: { send: { limit: 100, windowMs: 60000 } },
   });
-  const owner = await signInEmail(handler, inbox, 'race@example.com');
+  const owner = await signUpEmail(handler, 'race@example.com');
   const created = await (
     await handler(
       makeRequest({ action: 'create' }, { headers: { Cookie: owner.cookie, 'X-CSRF-Token': owner.csrfToken } }),
@@ -586,11 +585,9 @@ test('20 simultaneous competing writes yield exactly 1 winner and 19 conflicts',
 test('Revoke wins over concurrent submission, expiry enforced at 30 days, and 16 KiB stream cap enforced without Content-Length', async () => {
   let now = new Date('2026-12-06T00:00:00.000Z');
   const store = createMemoryBlobStore();
-  const inbox = createTestInbox();
   const handler = createResultsHandler({
     getStoreFn: () => store,
     nowFn: () => now,
-    sendEmailFn: inbox.sendEmailFn,
   });
 
   // Enforce 16 KiB stream limit even with no Content-Length header
@@ -602,9 +599,8 @@ test('Revoke wins over concurrent submission, expiry enforced at 30 days, and 16
   const tooLargeRes = await handler(streamReq);
   assert.equal(tooLargeRes.status, 413);
 
-  const owner = await signInEmail(handler, inbox, 'revoke@example.com');
+  const owner = await signUpEmail(handler, 'revoke@example.com');
 
-  // Create and revoke
   const createdA = await (
     await handler(
       makeRequest({ action: 'create' }, { headers: { Cookie: owner.cookie, 'X-CSRF-Token': owner.csrfToken } }),
@@ -642,13 +638,11 @@ test('Revoke wins over concurrent submission, expiry enforced at 30 days, and 16
 
 test('Rate limiting returns 429 with Retry-After header and ageEligible=false blocks server transfer', async () => {
   const store = createMemoryBlobStore();
-  const inbox = createTestInbox();
   const handler = createResultsHandler({
     getStoreFn: () => store,
-    sendEmailFn: inbox.sendEmailFn,
     rateLimits: {
-      auth_request: { limit: 10, windowMs: 60_000 },
-      auth_verify: { limit: 10, windowMs: 60_000 },
+      auth_signup: { limit: 10, windowMs: 60_000 },
+      auth_login: { limit: 10, windowMs: 60_000 },
       create: { limit: 2, windowMs: 60_000 },
       send: { limit: 2, windowMs: 60_000 },
       read: { limit: 30, windowMs: 60_000 },
@@ -657,14 +651,13 @@ test('Rate limiting returns 429 with Retry-After header and ageEligible=false bl
     },
   });
 
-  const owner = await signInEmail(handler, inbox, 'rl@example.com');
+  const owner = await signUpEmail(handler, 'rl@example.com');
   const first = await (
     await handler(
       makeRequest({ action: 'create' }, { headers: { Cookie: owner.cookie, 'X-CSRF-Token': owner.csrfToken } }),
     )
   ).json();
 
-  // Age-restricted player cannot transfer answers
   const minorSend = await handler(
     makeRequest({
       action: 'send',
@@ -675,7 +668,6 @@ test('Rate limiting returns 429 with Retry-After header and ageEligible=false bl
   );
   assert.equal(minorSend.status, 403);
 
-  // 2nd create succeeds, 3rd create hits 429 with Retry-After
   const second = await handler(
     makeRequest({ action: 'create' }, { headers: { Cookie: owner.cookie, 'X-CSRF-Token': owner.csrfToken } }),
   );
@@ -715,7 +707,6 @@ test('Invalid data is rejected with 400/405 BEFORE missing-record 404 checks', a
 
 test('Legacy v1 records decode without mutation, claim requires original H + email auth, and pending v1 upgrades cleanly to v2', async () => {
   const store = createMemoryBlobStore();
-  const inbox = createTestInbox();
   const hostLegacySubmitted = makeHostSecret();
   const idSubmitted = sha256(hostLegacySubmitted);
   store._entries.set(idSubmitted, {
@@ -733,10 +724,8 @@ test('Legacy v1 records decode without mutation, claim requires original H + ema
   const handler = createResultsHandler({
     getStoreFn: () => store,
     nowFn: () => new Date('2026-12-06T01:00:00.000Z'),
-    sendEmailFn: inbox.sendEmailFn,
   });
 
-  // Reading legacy submitted record decodes v1 without mutating blob
   const res = await handler(makeRequest({ action: 'read', key: hostLegacySubmitted }));
   assert.equal(res.status, 200);
   const body = await res.json();
@@ -745,15 +734,13 @@ test('Legacy v1 records decode without mutation, claim requires original H + ema
   assert.equal(body.outcome.cash, 99108);
   assert.deepEqual(store._entries.get(idSubmitted).data, { answers: V1_CHEAPEST_RUN });
 
-  // Submitting v2 answers to pending legacy v1 record upgrades explicitly
   const sendRes = await handler(
     makeRequest({ action: 'send', key: idPending, answers: V2_CHEAPEST_RUN }),
   );
   assert.equal(sendRes.status, 200);
   assert.equal((await sendRes.json()).quizVersion, 2);
 
-  // Claiming legacy record into email account requires proof of H (player token fails!)
-  const owner = await signInEmail(handler, inbox, 'legacy-claimer@example.com');
+  const owner = await signUpEmail(handler, 'legacy-claimer@example.com');
 
   const badClaim = await handler(
     makeRequest(
@@ -772,7 +759,6 @@ test('Legacy v1 records decode without mutation, claim requires original H + ema
   assert.equal(goodClaim.status, 200);
   assert.equal((await goodClaim.json()).claimed, true);
 
-  // Legacy v1 expensive run still validates on v1 pending record
   const hostV1 = makeHostSecret();
   const idV1 = sha256(hostV1);
   store._entries.set(idV1, { data: { answers: null }, etag: 'v1-etag' });

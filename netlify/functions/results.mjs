@@ -1,5 +1,5 @@
 import { getStore } from '@netlify/blobs';
-import { createHash, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
+import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
 import {
   ACTIVE_QUIZ_ID,
   ACTIVE_QUIZ_VERSION,
@@ -25,8 +25,9 @@ import {
 } from '../../src/lib/quiz-registry.js';
 
 const ALLOWED_ACTIONS = new Set([
-  'auth_request',
-  'auth_verify',
+  'auth_signup',
+  'auth_login',
+  'auth_change_password',
   'auth_logout',
   'auth_delete_account',
   'session',
@@ -46,14 +47,19 @@ const ALLOWED_ACTIONS = new Set([
 const MAX_BODY_BYTES = 16 * 1024;
 const SESSION_COOKIE = 'hb_host_session';
 const SESSION_TTL_SEC = DEFAULT_EXPIRY_DAYS * 24 * 60 * 60;
-const OTP_TTL_MS = 10 * 60 * 1000;
-const OTP_MAX_ATTEMPTS = 5;
 const LIST_BATCH_CAP = 20;
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const MIN_PASSWORD_LEN = 8;
+const MAX_PASSWORD_LEN = 128;
+const LOGIN_LOCKOUT_ATTEMPTS = 5;
+const LOGIN_LOCKOUT_MS = 15 * 60 * 1000;
+const SCRYPT_PARAMS = Object.freeze({ N: 16384, r: 8, p: 1, keyLen: 64 });
+// Fixed dummy salt used to equalize timing when login email does not exist
+const DUMMY_SALT = '0123456789abcdef0123456789abcdef';
 
 const DEFAULT_RATE_LIMITS = Object.freeze({
-  auth_request: { limit: 5, windowMs: 15 * 60 * 1000 },
-  auth_verify: { limit: 10, windowMs: 15 * 60 * 1000 },
+  auth_signup: { limit: 5, windowMs: 15 * 60 * 1000 },
+  auth_login: { limit: 10, windowMs: 15 * 60 * 1000 },
   create: { limit: 10, windowMs: 10 * 60 * 1000 },
   send: { limit: 5, windowMs: 60 * 1000 },
   read: { limit: 30, windowMs: 60 * 1000 },
@@ -73,6 +79,59 @@ function safeEqualHex(a, b) {
   } catch {
     return false;
   }
+}
+
+function deriveScryptHex(password, salt, { N = SCRYPT_PARAMS.N, r = SCRYPT_PARAMS.r, p = SCRYPT_PARAMS.p, keyLen = SCRYPT_PARAMS.keyLen } = {}) {
+  return new Promise((resolve, reject) => {
+    scrypt(password, salt, keyLen, { N, r, p }, (err, derivedKey) => {
+      if (err) reject(err);
+      else resolve(derivedKey.toString('hex'));
+    });
+  });
+}
+
+async function hashPassword(password) {
+  const salt = randomBytes(16).toString('hex');
+  const hash = await deriveScryptHex(password, salt, SCRYPT_PARAMS);
+  return {
+    algo: 'scrypt',
+    N: SCRYPT_PARAMS.N,
+    r: SCRYPT_PARAMS.r,
+    p: SCRYPT_PARAMS.p,
+    keyLen: SCRYPT_PARAMS.keyLen,
+    salt,
+    hash,
+  };
+}
+
+async function verifyPassword(password, stored) {
+  if (!stored || stored.algo !== 'scrypt' || typeof stored.salt !== 'string' || typeof stored.hash !== 'string') {
+    await deriveScryptHex(String(password || ''), DUMMY_SALT, SCRYPT_PARAMS);
+    return false;
+  }
+  const derived = await deriveScryptHex(password, stored.salt, {
+    N: stored.N || SCRYPT_PARAMS.N,
+    r: stored.r || SCRYPT_PARAMS.r,
+    p: stored.p || SCRYPT_PARAMS.p,
+    keyLen: stored.keyLen || SCRYPT_PARAMS.keyLen,
+  });
+  return safeEqualHex(derived, stored.hash);
+}
+
+function validatePasswordStrength(password) {
+  if (typeof password !== 'string') {
+    return { valid: false, message: 'Please enter a password.' };
+  }
+  if (password.length < MIN_PASSWORD_LEN) {
+    return { valid: false, message: `Password must be at least ${MIN_PASSWORD_LEN} characters long.` };
+  }
+  if (password.length > MAX_PASSWORD_LEN) {
+    return { valid: false, message: `Password must be at most ${MAX_PASSWORD_LEN} characters long.` };
+  }
+  if (!/[a-zA-Z]/.test(password) || !/\d/.test(password)) {
+    return { valid: false, message: 'Password must include at least one letter and one number.' };
+  }
+  return { valid: true };
 }
 
 function normalizeEmail(raw) {
@@ -137,15 +196,6 @@ function isHttpsRequest(req) {
     return new URL(req.url).protocol === 'https:';
   } catch {
     return true;
-  }
-}
-
-function isLocalhostRequest(req) {
-  try {
-    const host = new URL(req.url).hostname;
-    return host === 'localhost' || host === '127.0.0.1';
-  } catch {
-    return false;
   }
 }
 
@@ -259,54 +309,8 @@ async function checkRateLimit(db, bucketKey, rule, nowMs) {
     await db.setJSON(storeKey, { count: data.count + 1, resetAt: data.resetAt });
     return { allowed: true };
   } catch {
-    // Fail open only if rate-limit metadata read fails transiently
     return { allowed: true };
   }
-}
-
-async function defaultSendEmail({ to, code, req }) {
-  const apiKey = process.env.RESEND_API_KEY;
-  if (apiKey) {
-    const from = process.env.AUTH_EMAIL_FROM || 'Hintboxd <onboarding@resend.dev>';
-    const res = await fetch('https://api.resend.com/emails', {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        from,
-        to: [to],
-        subject: `Your Hintboxd login code: ${code}`,
-        text: [
-          `Your Hintboxd one-time sign-in code is: ${code}`,
-          '',
-          'This code expires in 10 minutes and can only be used once.',
-          'If you did not request this code, you can safely ignore this email.',
-        ].join('\n'),
-      }),
-    });
-    if (!res.ok) {
-      return { ok: false, status: 502, error: 'email_send_failed', message: 'Could not send login code right now. Please try again.' };
-    }
-    return { ok: true, mode: 'email' };
-  }
-
-  // Strictly localhost-only dev preview — NEVER returns OTP codes on Netlify or production hosts!
-  const allowLocalDev =
-    process.env.NETLIFY !== 'true' &&
-    process.env.NODE_ENV !== 'production' &&
-    isLocalhostRequest(req);
-  if (allowLocalDev) {
-    return { ok: true, mode: 'local_dev', devCode: code };
-  }
-
-  return {
-    ok: false,
-    status: 503,
-    error: 'email_provider_unconfigured',
-    message: 'Email login delivery is not configured on this environment yet. Set RESEND_API_KEY in Netlify environment variables.',
-  };
 }
 
 async function loadAccountByEmailHash(db, emailHash) {
@@ -421,7 +425,6 @@ export function createResultsHandler({
   nowFn = () => new Date(),
   rateLimits = DEFAULT_RATE_LIMITS,
   allowedOrigins = null,
-  sendEmailFn = defaultSendEmail,
   maxActiveLinks = MAX_ACTIVE_LINKS,
 } = {}) {
   return async function handleResults(req) {
@@ -484,17 +487,19 @@ export function createResultsHandler({
     }
 
     try {
-      // --- AUTH 1: REQUEST EMAIL LOGIN CODE (OTP) ---
-      if (action === 'auth_request') {
+      // --- AUTH 1: CREATE ACCOUNT WITH EMAIL & PASSWORD ---
+      if (action === 'auth_signup') {
         const email = normalizeEmail(body.email);
         if (!email) {
           return reply({ error: 'invalid_email', message: 'Please enter a valid email address.' }, 400);
         }
 
-        const emailHash = sha256Hex(email);
-        const existingAccount = await loadAccountByEmailHash(db, emailHash);
+        const pwCheck = validatePasswordStrength(body.password);
+        if (!pwCheck.valid) {
+          return reply({ error: 'weak_password', message: pwCheck.message }, 400);
+        }
 
-        if (!existingAccount && body.acceptedPolicies !== true) {
+        if (body.acceptedPolicies !== true) {
           return reply(
             {
               error: 'policies_required',
@@ -504,154 +509,145 @@ export function createResultsHandler({
           );
         }
 
-        const ipRl = await checkRateLimit(db, `authreq_ip:${clientIpHash}`, rateLimits?.auth_request, nowMs);
-        const emailRl = await checkRateLimit(
-          db,
-          `authreq_em:${emailHash.slice(0, 16)}`,
-          rateLimits?.auth_request,
-          nowMs,
-        );
-        if (!ipRl.allowed || !emailRl.allowed) {
-          const retryAfter = Math.max(ipRl.retryAfterSec || 0, emailRl.retryAfterSec || 0, 1);
+        const ipRl = await checkRateLimit(db, `signup_ip:${clientIpHash}`, rateLimits?.auth_signup, nowMs);
+        if (!ipRl.allowed) {
           return reply(
-            { error: 'rate_limited', message: 'Too many login code requests. Please wait a few minutes.' },
+            { error: 'rate_limited', message: 'Too many signup attempts. Please wait a few minutes.' },
             429,
-            { 'Retry-After': String(retryAfter) },
+            { 'Retry-After': String(ipRl.retryAfterSec) },
           );
-        }
-
-        const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
-        const salt = randomBytes(16).toString('hex');
-        const otpRecord = {
-          codeDigest: sha256Hex(`${salt}:${code}`),
-          salt,
-          createdAt: now.toISOString(),
-          expiresAt: new Date(nowMs + OTP_TTL_MS).toISOString(),
-          attempts: 0,
-          maxAttempts: OTP_MAX_ATTEMPTS,
-        };
-
-        const delivery = await sendEmailFn({ to: email, code, req });
-        if (!delivery || !delivery.ok) {
-          return reply(
-            {
-              error: delivery?.error || 'email_send_failed',
-              message: delivery?.message || 'Could not deliver login code.',
-            },
-            delivery?.status || 503,
-          );
-        }
-
-        await db.setJSON(`otp:${emailHash}`, otpRecord);
-
-        const payload = {
-          ok: true,
-          sent: true,
-          email,
-          expiresInSec: Math.round(OTP_TTL_MS / 1000),
-          existingAccount: Boolean(existingAccount),
-        };
-        if (delivery.devCode) {
-          payload.devCode = delivery.devCode;
-        }
-        return reply(payload, 200);
-      }
-
-      // --- AUTH 2: VERIFY EMAIL LOGIN CODE & ISSUE HTTPONLY SESSION ---
-      if (action === 'auth_verify') {
-        const email = normalizeEmail(body.email);
-        const code = typeof body.code === 'string' ? body.code.trim().replace(/\s+/g, '') : '';
-        if (!email || !/^\d{6}$/.test(code)) {
-          return reply({ error: 'invalid_code', message: 'Enter the 6-digit login code sent to your email.' }, 400);
         }
 
         const emailHash = sha256Hex(email);
-        const ipRl = await checkRateLimit(db, `authver_ip:${clientIpHash}`, rateLimits?.auth_verify, nowMs);
+        const passwordHash = await hashPassword(body.password);
+
+        const newAccount = {
+          schemaVersion: 2,
+          accountId: `acct_${randomBytes(16).toString('hex')}`,
+          email,
+          emailHash,
+          passwordHash,
+          failedLoginCount: 0,
+          lockedUntil: null,
+          createdAt: now.toISOString(),
+          lastLoginAt: now.toISOString(),
+          policyAcceptedAt: now.toISOString(),
+          policyVersion: POLICY_VERSION,
+          sessionVersion: 1,
+          invitationIds: [],
+        };
+
+        const write = await db.setJSON(`acct:${emailHash}`, newAccount, { onlyIfNew: true });
+        if (!write || !write.modified) {
+          return reply(
+            {
+              error: 'email_exists',
+              message: 'An account with this email already exists. Switch to Sign in instead.',
+            },
+            409,
+          );
+        }
+
+        const account = { key: `acct:${emailHash}`, data: newAccount };
+        const createdSession = await createAccountSession(db, account, now);
+
+        return reply(
+          {
+            ok: true,
+            authenticated: true,
+            user: {
+              email: newAccount.email,
+              accountId: newAccount.accountId,
+              createdAt: newAccount.createdAt,
+              policyAcceptedAt: newAccount.policyAcceptedAt,
+              policyVersion: newAccount.policyVersion,
+            },
+            csrfToken: createdSession.data.csrfToken,
+            activeLinkCount: 0,
+            maxActiveLinks,
+          },
+          200,
+          { 'Set-Cookie': buildSessionCookie(createdSession.rawToken, { secure: isHttpsRequest(req) }) },
+        );
+      }
+
+      // --- AUTH 2: SIGN IN WITH EMAIL & PASSWORD ---
+      if (action === 'auth_login') {
+        const email = normalizeEmail(body.email);
+        const password = typeof body.password === 'string' ? body.password : '';
+        if (!email || !password || password.length > MAX_PASSWORD_LEN) {
+          return reply({ error: 'invalid_credentials', message: 'Invalid email or password.' }, 401);
+        }
+
+        const emailHash = sha256Hex(email);
+        const ipRl = await checkRateLimit(db, `login_ip:${clientIpHash}`, rateLimits?.auth_login, nowMs);
         const emRl = await checkRateLimit(
           db,
-          `authver_em:${emailHash.slice(0, 16)}`,
-          rateLimits?.auth_verify,
+          `login_em:${emailHash.slice(0, 16)}`,
+          rateLimits?.auth_login,
           nowMs,
         );
         if (!ipRl.allowed || !emRl.allowed) {
           const retryAfter = Math.max(ipRl.retryAfterSec || 0, emRl.retryAfterSec || 0, 1);
           return reply(
-            { error: 'rate_limited', message: 'Too many verification attempts. Please wait and request a new code.' },
+            { error: 'rate_limited', message: 'Too many sign-in attempts. Please wait a few minutes.' },
             429,
             { 'Retry-After': String(retryAfter) },
           );
         }
 
-        const otpItem = await db.getWithMetadata(`otp:${emailHash}`, { type: 'json' });
-        const otp = otpItem?.data;
-        if (!otp || !otp.codeDigest || !otp.salt) {
-          return reply({ error: 'code_expired', message: 'Login code expired or not found. Request a new code.' }, 400);
-        }
-        if (Date.parse(otp.expiresAt) <= nowMs) {
-          await db.delete(`otp:${emailHash}`);
-          return reply({ error: 'code_expired', message: 'This login code has expired. Request a new code.' }, 400);
-        }
-        if ((otp.attempts || 0) >= (otp.maxAttempts || OTP_MAX_ATTEMPTS)) {
-          await db.delete(`otp:${emailHash}`);
-          return reply({ error: 'code_locked', message: 'Too many incorrect attempts. Request a new code.' }, 400);
+        const account = await loadAccountByEmailHash(db, emailHash);
+        if (!account) {
+          // Equalize timing against email enumeration
+          await verifyPassword(password, null);
+          return reply({ error: 'invalid_credentials', message: 'Invalid email or password.' }, 401);
         }
 
-        const expectedDigest = sha256Hex(`${otp.salt}:${code}`);
-        if (!safeEqualHex(expectedDigest, otp.codeDigest)) {
-          const nextAttempts = (otp.attempts || 0) + 1;
-          if (nextAttempts >= (otp.maxAttempts || OTP_MAX_ATTEMPTS)) {
-            await db.delete(`otp:${emailHash}`);
-            return reply({ error: 'code_locked', message: 'Too many incorrect attempts. Request a new code.' }, 400);
-          }
-          await db.setJSON(`otp:${emailHash}`, { ...otp, attempts: nextAttempts });
+        if (account.data.lockedUntil && Date.parse(account.data.lockedUntil) > nowMs) {
+          const retryAfterSec = Math.max(1, Math.ceil((Date.parse(account.data.lockedUntil) - nowMs) / 1000));
           return reply(
             {
-              error: 'incorrect_code',
-              message: `Incorrect code. ${(otp.maxAttempts || OTP_MAX_ATTEMPTS) - nextAttempts} attempts remaining.`,
+              error: 'account_locked',
+              message: 'Too many failed sign-in attempts. Please wait 15 minutes and try again.',
             },
-            400,
+            429,
+            { 'Retry-After': String(retryAfterSec) },
           );
         }
 
-        // Single-use OTP: delete immediately
-        await db.delete(`otp:${emailHash}`);
-
-        let account = await loadAccountByEmailHash(db, emailHash);
-        if (!account) {
-          if (body.acceptedPolicies !== true) {
+        const validPw = await verifyPassword(password, account.data.passwordHash);
+        if (!validPw) {
+          const nextFailures = (account.data.failedLoginCount || 0) + 1;
+          const lockedUntil =
+            nextFailures >= LOGIN_LOCKOUT_ATTEMPTS
+              ? new Date(nowMs + LOGIN_LOCKOUT_MS).toISOString()
+              : null;
+          await db.setJSON(account.key, {
+            ...account.data,
+            failedLoginCount: lockedUntil ? 0 : nextFailures,
+            lockedUntil,
+          });
+          if (lockedUntil) {
             return reply(
               {
-                error: 'policies_required',
-                message: 'Please accept the Privacy Policy, Terms of Service, and Cookie Notice to create an account.',
+                error: 'account_locked',
+                message: 'Too many failed sign-in attempts. Account temporarily locked for 15 minutes.',
               },
-              400,
+              429,
+              { 'Retry-After': String(Math.ceil(LOGIN_LOCKOUT_MS / 1000)) },
             );
           }
-          const newAccount = {
-            schemaVersion: 1,
-            accountId: `acct_${randomBytes(16).toString('hex')}`,
-            email,
-            emailHash,
-            createdAt: now.toISOString(),
-            lastLoginAt: now.toISOString(),
-            policyAcceptedAt: now.toISOString(),
-            policyVersion: POLICY_VERSION,
-            sessionVersion: 1,
-            invitationIds: [],
-          };
-          await db.setJSON(`acct:${emailHash}`, newAccount);
-          account = { key: `acct:${emailHash}`, data: newAccount };
-        } else {
-          const updatedAcct = {
-            ...account.data,
-            lastLoginAt: now.toISOString(),
-            ...(body.acceptedPolicies === true && !account.data.policyAcceptedAt
-              ? { policyAcceptedAt: now.toISOString(), policyVersion: POLICY_VERSION }
-              : {}),
-          };
-          await db.setJSON(account.key, updatedAcct);
-          account.data = updatedAcct;
+          return reply({ error: 'invalid_credentials', message: 'Invalid email or password.' }, 401);
         }
+
+        const updatedAcct = {
+          ...account.data,
+          failedLoginCount: 0,
+          lockedUntil: null,
+          lastLoginAt: now.toISOString(),
+        };
+        await db.setJSON(account.key, updatedAcct);
+        account.data = updatedAcct;
 
         const createdSession = await createAccountSession(db, account, now);
         const { activeCount } = await inspectAccountLinks(db, account, now);
@@ -805,7 +801,6 @@ export function createResultsHandler({
           return reply({ error: 'unavailable', message: 'This challenge is no longer active.' }, 409);
         }
 
-        // Idempotent replay check
         if (decoded.answers !== null) {
           if (
             cleanIdem &&
@@ -834,7 +829,6 @@ export function createResultsHandler({
           );
         }
 
-        // Replay strictly against the stored record's quizId & quizVersion
         let targetQuizId = decoded.quizId;
         let targetQuizVersion = decoded.quizVersion;
         let outcome = replayByVersion(targetQuizId, targetQuizVersion, answers);
@@ -931,13 +925,53 @@ export function createResultsHandler({
         return reply({ ok: true, withdrawn: true, withdrawnAt: withdrawn.withdrawnAt });
       }
 
-      // --- AUTHENTICATED HOST ACTIONS (Email account session + CSRF OR Legacy #H read/revoke/delete) ---
+      // --- AUTHENTICATED HOST ACTIONS (Email+Password account session + CSRF OR Legacy #H read/revoke/delete) ---
       const hostSession = await loadAuthenticatedSession(db, req, nowMs);
       const csrfHeader = req.headers?.get?.('x-csrf-token') || '';
       const hasValidCsrf = Boolean(hostSession && safeEqualHex(csrfHeader, hostSession.data.csrfToken));
       const hasLegacyKey = isValidToken(key);
 
-      // --- AUTH 3: LOGOUT (current device or all devices) ---
+      // --- AUTH 3: CHANGE PASSWORD (rotates sessionVersion & signs out other devices) ---
+      if (action === 'auth_change_password') {
+        if (!hostSession) {
+          return reply({ error: 'auth_required', message: 'Sign in first to change your password.' }, 401);
+        }
+        if (!hasValidCsrf) {
+          return reply({ error: 'csrf_invalid', message: 'Invalid or missing CSRF token.' }, 403);
+        }
+        const currentPw = typeof body.currentPassword === 'string' ? body.currentPassword : '';
+        const pwCheck = validatePasswordStrength(body.newPassword);
+        if (!pwCheck.valid) {
+          return reply({ error: 'weak_password', message: pwCheck.message }, 400);
+        }
+        const okCurrent = await verifyPassword(currentPw, hostSession.account.data.passwordHash);
+        if (!okCurrent) {
+          return reply({ error: 'invalid_credentials', message: 'Current password is incorrect.' }, 401);
+        }
+
+        const nextHash = await hashPassword(body.newPassword);
+        const updatedAcct = {
+          ...hostSession.account.data,
+          passwordHash: nextHash,
+          sessionVersion: (hostSession.account.data.sessionVersion || 1) + 1,
+        };
+        await db.setJSON(hostSession.account.key, updatedAcct);
+        hostSession.account.data = updatedAcct;
+        await db.delete(`sess:${hostSession.digest}`);
+
+        const freshSession = await createAccountSession(db, hostSession.account, now);
+        return reply(
+          {
+            ok: true,
+            passwordChanged: true,
+            csrfToken: freshSession.data.csrfToken,
+          },
+          200,
+          { 'Set-Cookie': buildSessionCookie(freshSession.rawToken, { secure: isHttpsRequest(req) }) },
+        );
+      }
+
+      // --- AUTH 4: LOGOUT (current device or all devices) ---
       if (action === 'auth_logout') {
         if (hostSession) {
           if (!hasValidCsrf) {
@@ -959,7 +993,7 @@ export function createResultsHandler({
         );
       }
 
-      // --- AUTH 4: DELETE ACCOUNT & ALL ASSOCIATED LINKS ---
+      // --- AUTH 5: DELETE ACCOUNT & ALL ASSOCIATED LINKS ---
       if (action === 'auth_delete_account') {
         if (!hostSession) {
           return reply({ error: 'auth_required', message: 'Sign in with your email first.' }, 401);
@@ -974,6 +1008,11 @@ export function createResultsHandler({
             400,
           );
         }
+        const confirmPassword = typeof body.password === 'string' ? body.password : '';
+        const pwOk = await verifyPassword(confirmPassword, hostSession.account.data.passwordHash);
+        if (!pwOk) {
+          return reply({ error: 'invalid_credentials', message: 'Incorrect password.' }, 401);
+        }
 
         const ownedIds = Array.isArray(hostSession.account.data.invitationIds)
           ? hostSession.account.data.invitationIds
@@ -986,7 +1025,6 @@ export function createResultsHandler({
         }
 
         await db.delete(hostSession.account.key);
-        await db.delete(`otp:${hostSession.account.data.emailHash}`);
         await db.delete(`sess:${hostSession.digest}`);
 
         return reply(
@@ -1040,7 +1078,6 @@ export function createResultsHandler({
           }
         }
 
-        // Authoritative server-side enforcement of max 3 active links per account
         const { activeCount } = await inspectAccountLinks(db, hostSession.account, now);
         if (activeCount >= maxActiveLinks) {
           return reply(
@@ -1226,7 +1263,6 @@ export function createResultsHandler({
         return reply({ error: 'not_found', message: 'Challenge not found or deleted.' }, 404);
       }
 
-      // Strict ownership check when using account session cookie (unrelated accounts get uniform 404!)
       if (!authorizedByLegacyKey) {
         if (!hostSession || !rawData.ownerId || rawData.ownerId !== hostSession.data.ownerId) {
           return reply({ error: 'not_found', message: 'Challenge not found or deleted.' }, 404);
@@ -1271,7 +1307,7 @@ export function createResultsHandler({
         });
       }
 
-      // --- 11. HOST REVOKE (frees an active link slot!) ---
+      // --- 11. HOST REVOKE ---
       if (action === 'revoke') {
         const revoked = buildRevokedRecord(rawData, { now });
         await db.setJSON(targetId, revoked);
@@ -1290,7 +1326,7 @@ export function createResultsHandler({
         });
       }
 
-      // --- 12. HOST DELETE (frees an active link slot!) ---
+      // --- 12. HOST DELETE ---
       if (action === 'delete') {
         await db.delete(targetId);
         let activeLinkCount = null;

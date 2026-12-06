@@ -15,9 +15,10 @@ test('Hintboxd V1.1 giver flow communicates Find a gift, shortlist controls, and
   assert.match(homeHtml, /Gift Discovery/i);
   assert.match(hero, /Send a quick quiz\. Get up to three ideas from the choices they share/i);
   assert.match(hero, /Find a gift/);
-  assert.match(loginModal, /Send 6-digit login code/);
+  assert.match(loginModal, /Create account & continue/);
   assert.match(loginModal, /Privacy Policy/);
   assert.match(loginModal, /Terms of Service/);
+  assert.match(accountModal, /Change password/);
   assert.match(accountModal, /Sign out all devices/);
   assert.match(accountModal, /Delete my account & all links/);
   assert.match(policies, /Privacy Policy/);

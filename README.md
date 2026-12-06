@@ -3,7 +3,7 @@
 Find the right gift without asking.
 
 Hintboxd pairs two intentionally **completely separate visual worlds** so the surprise never leaks:
-1. **Hintboxd (`/` and `/host/`):** A warm dark editorial gifting atelier where gift-givers sign in with a passwordless 6-digit email code, create up to **3 active quiz links** at a time, sync all links and gift shortlists across any device, and review a mobile-first shortlist (1 strongest gift idea + up to 2 compact alternatives, INR price bands, single-slot **Replace**, **I'll pick this** + Undo, and a collapsed **Why these?** evidence drawer). Includes built-in **Privacy Policy, Terms of Service, Security Practices, and Cookie Notice** plus **Sign out all devices** and **Delete my account & all links**.
+1. **Hintboxd (`/` and `/host/`):** A warm dark editorial gifting atelier where gift-givers sign in with email & password (`scrypt`-hashed natively on Netlify Blobs — zero external auth APIs required), create up to **3 active quiz links** at a time, sync all links and gift shortlists across any device, and review a mobile-first shortlist (1 strongest gift idea + up to 2 compact alternatives, INR price bands, single-slot **Replace**, **I'll pick this** + Undo, and a collapsed **Why these?** evidence drawer). Includes built-in **Privacy Policy, Terms of Service, Security Practices, and Cookie Notice** plus **Change password**, **Sign out all devices**, and **Delete my account & all links**.
 2. **QuizPop! (`/play.html` and `/play.html#<P>`):** A completely separate, bright, playful visual quiz experience (`Broke Club` — *$10M visual challenge*) with **zero Hintboxd branding, zero gift copy, and zero host code in its built bundle**. Players always see their complete personality result locally first, with equal-prominence **Share choices** vs **Keep private**, truthful upfront sharing disclosure, and post-share **Withdraw shared choices**.
 
 ## Routes
@@ -58,13 +58,9 @@ For full local testing including Netlify Functions and local Blobs emulation:
 npm run dev:netlify
 ```
 
-## Staging Deployment & Email Login Setup
+## Staging Deployment & Zero-External-API Setup
 
-To enable real email delivery for 6-digit login codes on Netlify staging/production, set:
-- `RESEND_API_KEY` — API key from Resend (free tier includes 3,000 emails/month)
-- `AUTH_EMAIL_FROM` — optional verified sender address (e.g., `Hintboxd <login@yourdomain.com>`)
-
-On `localhost` without `RESEND_API_KEY`, the login modal automatically displays a local dev preview code so you can test the full sign-in flow offline. Live deployments without `RESEND_API_KEY` fail closed (`503`) and never leak codes.
+Email + password authentication runs natively inside Netlify Functions + Netlify Blobs using `scrypt` salted password hashing — **no external email or auth API keys are required** to deploy to Netlify staging or production.
 
 See [docs/hintboxd-v1/IMPLEMENTATION-REPORT.md](docs/hintboxd-v1/IMPLEMENTATION-REPORT.md) for full staging deployment, `k6` burst testing (`scripts/k6-staging.js`), credit-monitoring thresholds, and rollback instructions.
 

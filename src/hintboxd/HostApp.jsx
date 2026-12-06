@@ -564,10 +564,26 @@ export function HostApp() {
     }
   };
 
-  const handleDeleteAccount = async (confirmEmail) => {
+  const handleChangePassword = async (currentPassword, newPassword) => {
     setBusy(true);
     try {
-      await postResults({ action: 'auth_delete_account', confirmEmail }, { csrfToken });
+      const res = await postResults(
+        { action: 'auth_change_password', currentPassword, newPassword },
+        { csrfToken },
+      );
+      if (res?.csrfToken) setCsrfToken(res.csrfToken);
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, message: err?.message || 'Could not update password right now.' };
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleDeleteAccount = async (confirmEmail, password) => {
+    setBusy(true);
+    try {
+      await postResults({ action: 'auth_delete_account', confirmEmail, password }, { csrfToken });
       setUser(null);
       setCsrfToken('');
       setAccountLinks([]);
@@ -575,10 +591,9 @@ export function HostApp() {
       setAccountModalOpen(false);
       setAccountBanner('Your account and all associated links were permanently deleted.');
       goStudio('discover');
-      return true;
+      return { ok: true };
     } catch (err) {
-      setError({ message: err.message || 'Could not delete account right now.', retryable: true });
-      return false;
+      return { ok: false, message: err?.message || 'Could not delete account right now.' };
     } finally {
       setBusy(false);
     }
@@ -1529,7 +1544,7 @@ export function HostApp() {
                       Sign in with email to view &amp; manage your links
                     </h2>
                     <p style={{ margin: '0 0 14px', color: 'var(--hb-muted)', fontSize: 14 }}>
-                      We send a quick 6-digit login code — no password required. Your recipients never sign in on QuizPop!.
+                      Sign in with your email and password to sync up to 3 active links across all your devices. Your recipients never sign in on QuizPop!.
                     </p>
                     <button
                       type="button"
@@ -2049,6 +2064,7 @@ export function HostApp() {
             onClose={() => setAccountModalOpen(false)}
             onLogout={() => handleLogout({ allDevices: false })}
             onLogoutAllDevices={() => handleLogout({ allDevices: true })}
+            onChangePassword={handleChangePassword}
             onDeleteAccount={handleDeleteAccount}
             onOpenPolicy={openPolicy}
           />

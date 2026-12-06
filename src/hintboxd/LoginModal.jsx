@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { ArrowLeft, KeyRound, Mail, ShieldCheck, Sparkles, X } from 'lucide-react';
+import { Eye, EyeOff, Lock, Mail, ShieldCheck, Sparkles, X } from 'lucide-react';
 import { postResults } from '../lib/client-utils.js';
 
 export function LoginModal({
@@ -10,89 +10,89 @@ export function LoginModal({
   onAuthenticated,
   onOpenPolicy,
 }) {
-  const [step, setStep] = useState('email'); // 'email' | 'code'
+  const [mode, setMode] = useState('signup'); // 'signin' | 'signup'
   const [email, setEmail] = useState('');
-  const [code, setCode] = useState('');
+  const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [acceptedPolicies, setAcceptedPolicies] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [devCode, setDevCode] = useState('');
-  const [cooldown, setCooldown] = useState(0);
   const emailRef = useRef(null);
-  const codeRef = useRef(null);
 
   useEffect(() => {
     if (!open) return;
     setError('');
     setBusy(false);
+    setPassword('');
+    setConfirmPassword('');
     const t = setTimeout(() => {
-      if (step === 'email') emailRef.current?.focus();
-      else codeRef.current?.focus();
+      emailRef.current?.focus();
     }, 60);
     return () => clearTimeout(t);
-  }, [open, step]);
+  }, [open]);
 
-  useEffect(() => {
-    if (cooldown <= 0) return undefined;
-    const t = setTimeout(() => setCooldown((c) => Math.max(0, c - 1)), 1000);
-    return () => clearTimeout(t);
-  }, [cooldown]);
+  const switchMode = (nextMode) => {
+    if (busy) return;
+    setMode(nextMode);
+    setError('');
+    setConfirmPassword('');
+  };
 
-  const handleRequestCode = async (e) => {
+  const handleSubmit = async (e) => {
     e?.preventDefault?.();
     setError('');
-    const trimmed = email.trim().toLowerCase();
-    if (!trimmed || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(trimmed)) {
+
+    const trimmedEmail = email.trim().toLowerCase();
+    if (!trimmedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(trimmedEmail)) {
       setError('Please enter a valid email address.');
       return;
     }
-    if (!acceptedPolicies) {
-      setError('Please confirm you are 18+ and accept our Privacy Policy, Terms of Service, and Cookie Notice.');
+
+    if (mode === 'signup') {
+      if (password.length < 8) {
+        setError('Password must be at least 8 characters long.');
+        return;
+      }
+      if (!/[a-zA-Z]/.test(password) || !/\d/.test(password)) {
+        setError('Password must include at least one letter and one number.');
+        return;
+      }
+      if (password !== confirmPassword) {
+        setError('Passwords do not match.');
+        return;
+      }
+      if (!acceptedPolicies) {
+        setError('Please confirm you are 18+ and accept our Privacy Policy, Terms of Service, and Cookie Notice.');
+        return;
+      }
+    } else if (!password) {
+      setError('Please enter your password.');
       return;
     }
 
     setBusy(true);
     try {
-      const data = await postResults({
-        action: 'auth_request',
-        email: trimmed,
-        acceptedPolicies: true,
-      });
-      setEmail(trimmed);
-      setCode('');
-      setDevCode(data?.devCode || '');
-      setCooldown(30);
-      setStep('code');
-    } catch (err) {
-      setError(err?.message || 'Could not send login code. Please try again.');
-    } finally {
-      setBusy(false);
-    }
-  };
+      const payload =
+        mode === 'signup'
+          ? {
+              action: 'auth_signup',
+              email: trimmedEmail,
+              password,
+              acceptedPolicies: true,
+            }
+          : {
+              action: 'auth_login',
+              email: trimmedEmail,
+              password,
+            };
 
-  const handleVerifyCode = async (e) => {
-    e?.preventDefault?.();
-    setError('');
-    const cleanCode = code.trim().replace(/\s+/g, '');
-    if (!/^\d{6}$/.test(cleanCode)) {
-      setError('Enter the 6-digit login code sent to your email.');
-      return;
-    }
-
-    setBusy(true);
-    try {
-      const data = await postResults({
-        action: 'auth_verify',
-        email: email.trim().toLowerCase(),
-        code: cleanCode,
-        acceptedPolicies: true,
-      });
-      setStep('email');
-      setCode('');
-      setDevCode('');
+      const data = await postResults(payload);
+      setPassword('');
+      setConfirmPassword('');
       onAuthenticated(data);
     } catch (err) {
-      setError(err?.message || 'Verification failed. Please check the code and try again.');
+      setError(err?.message || 'Could not sign in right now. Please try again.');
     } finally {
       setBusy(false);
     }
@@ -128,7 +128,7 @@ export function LoginModal({
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
               <span className="hb-eyebrow" style={{ marginBottom: 0 }}>
-                <ShieldCheck size={13} /> PASSWORDLESS EMAIL SIGN-IN
+                <ShieldCheck size={13} /> CROSS-DEVICE ACCOUNT
               </span>
               <button
                 type="button"
@@ -140,172 +140,169 @@ export function LoginModal({
               </button>
             </div>
 
-            {step === 'email' ? (
-              <form onSubmit={handleRequestCode}>
-                <h2
-                  id="hb-login-title"
-                  style={{ fontFamily: "'Playfair Display', serif", margin: '0 0 8px', fontSize: 28 }}
-                >
-                  Sign in with email
-                </h2>
-                <p style={{ margin: '0 0 16px', color: 'var(--hb-muted)', fontSize: 14, lineHeight: 1.55 }}>
-                  {reasonMessage ||
-                    'Sign in to create up to 3 active quiz links and access your reports and gift shortlists from any device.'}
-                </p>
+            <div className="hb-auth-switch" role="tablist" aria-label="Account mode">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={mode === 'signup'}
+                className={`hb-auth-switch-btn ${mode === 'signup' ? 'active' : ''}`}
+                onClick={() => switchMode('signup')}
+              >
+                Create account
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={mode === 'signin'}
+                className={`hb-auth-switch-btn ${mode === 'signin' ? 'active' : ''}`}
+                onClick={() => switchMode('signin')}
+              >
+                Sign in
+              </button>
+            </div>
 
-                <label className="hb-field-label" htmlFor="hb-login-email">
-                  <Mail size={13} /> Your email address
-                </label>
+            <form onSubmit={handleSubmit}>
+              <h2
+                id="hb-login-title"
+                style={{ fontFamily: "'Playfair Display', serif", margin: '0 0 8px', fontSize: 26 }}
+              >
+                {mode === 'signup' ? 'Create your giver account' : 'Welcome back'}
+              </h2>
+              <p style={{ margin: '0 0 16px', color: 'var(--hb-muted)', fontSize: 13.5, lineHeight: 1.55 }}>
+                {reasonMessage ||
+                  'Sign in to create up to 3 active quiz links and access your reports and gift shortlists from any device.'}
+              </p>
+
+              <label className="hb-field-label" htmlFor="hb-login-email">
+                <Mail size={13} /> Email address
+              </label>
+              <input
+                ref={emailRef}
+                id="hb-login-email"
+                type="email"
+                autoComplete="email"
+                required
+                maxLength={254}
+                className="hb-text-input"
+                placeholder="you@example.com"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                disabled={busy}
+              />
+
+              <label className="hb-field-label" htmlFor="hb-login-password">
+                <Lock size={13} /> Password
+              </label>
+              <div className="hb-password-wrap">
                 <input
-                  ref={emailRef}
-                  id="hb-login-email"
-                  type="email"
-                  autoComplete="email"
+                  id="hb-login-password"
+                  type={showPassword ? 'text' : 'password'}
+                  autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
                   required
-                  maxLength={254}
+                  minLength={mode === 'signup' ? 8 : 1}
+                  maxLength={128}
                   className="hb-text-input"
-                  placeholder="you@example.com"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
+                  style={{ paddingRight: 44 }}
+                  placeholder={mode === 'signup' ? 'At least 8 chars (letter + number)' : 'Enter your password'}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
                   disabled={busy}
                 />
-
-                <label className="hb-policy-check" htmlFor="hb-policy-accept">
-                  <input
-                    id="hb-policy-accept"
-                    type="checkbox"
-                    checked={acceptedPolicies}
-                    onChange={(e) => setAcceptedPolicies(e.target.checked)}
-                    disabled={busy}
-                  />
-                  <span>
-                    I confirm I am 18+ and agree to the{' '}
-                    <button
-                      type="button"
-                      className="hb-inline-policy-link"
-                      onClick={() => onOpenPolicy?.('privacy')}
-                    >
-                      Privacy Policy
-                    </button>
-                    ,{' '}
-                    <button
-                      type="button"
-                      className="hb-inline-policy-link"
-                      onClick={() => onOpenPolicy?.('terms')}
-                    >
-                      Terms of Service
-                    </button>
-                    , and{' '}
-                    <button
-                      type="button"
-                      className="hb-inline-policy-link"
-                      onClick={() => onOpenPolicy?.('cookies')}
-                    >
-                      Cookie Notice
-                    </button>
-                    .
-                  </span>
-                </label>
-
-                {error && (
-                  <div className="hb-form-error" role="alert">
-                    {error}
-                  </div>
-                )}
-
-                <motion.button
-                  type="submit"
-                  className="hb-btn-primary"
-                  style={{ width: '100%', justifyContent: 'center', marginTop: 14 }}
-                  disabled={busy}
-                  whileHover={{ scale: 1.015 }}
-                  whileTap={{ scale: 0.98 }}
-                >
-                  <Sparkles size={15} /> {busy ? 'Sending code…' : 'Send 6-digit login code'}
-                </motion.button>
-
-                <p className="hb-field-hint" style={{ marginTop: 12 }}>
-                  No passwords stored. Your recipient never signs in or sees Hintboxd on QuizPop!
-                </p>
-              </form>
-            ) : (
-              <form onSubmit={handleVerifyCode}>
                 <button
                   type="button"
-                  className="hb-btn-ghost"
-                  style={{ padding: '4px 0', marginBottom: 8, fontSize: 13 }}
-                  onClick={() => {
-                    setStep('email');
-                    setError('');
-                  }}
+                  className="hb-password-toggle"
+                  onClick={() => setShowPassword((s) => !s)}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
                 >
-                  <ArrowLeft size={14} /> Change email
+                  {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
                 </button>
+              </div>
 
-                <h2
-                  id="hb-login-title"
-                  style={{ fontFamily: "'Playfair Display', serif", margin: '0 0 8px', fontSize: 26 }}
-                >
-                  Enter your 6-digit code
-                </h2>
-                <p style={{ margin: '0 0 14px', color: 'var(--hb-muted)', fontSize: 14, lineHeight: 1.5 }}>
-                  We sent a one-time sign-in code to <strong style={{ color: 'var(--hb-cream)' }}>{email}</strong>. It expires in 10 minutes.
-                </p>
+              {mode === 'signup' && (
+                <>
+                  <label className="hb-field-label" htmlFor="hb-login-confirm">
+                    <Lock size={13} /> Confirm password
+                  </label>
+                  <input
+                    id="hb-login-confirm"
+                    type={showPassword ? 'text' : 'password'}
+                    autoComplete="new-password"
+                    required
+                    maxLength={128}
+                    className="hb-text-input"
+                    placeholder="Re-enter your password"
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    disabled={busy}
+                  />
 
-                {devCode && (
-                  <div className="hb-dev-code-banner" role="status">
-                    <span>Local dev preview code (no email provider configured):</span>
-                    <strong>{devCode}</strong>
-                  </div>
-                )}
+                  <label className="hb-policy-check" htmlFor="hb-policy-accept">
+                    <input
+                      id="hb-policy-accept"
+                      type="checkbox"
+                      checked={acceptedPolicies}
+                      onChange={(e) => setAcceptedPolicies(e.target.checked)}
+                      disabled={busy}
+                    />
+                    <span>
+                      I confirm I am 18+ and agree to the{' '}
+                      <button
+                        type="button"
+                        className="hb-inline-policy-link"
+                        onClick={() => onOpenPolicy?.('privacy')}
+                      >
+                        Privacy Policy
+                      </button>
+                      ,{' '}
+                      <button
+                        type="button"
+                        className="hb-inline-policy-link"
+                        onClick={() => onOpenPolicy?.('terms')}
+                      >
+                        Terms of Service
+                      </button>
+                      , and{' '}
+                      <button
+                        type="button"
+                        className="hb-inline-policy-link"
+                        onClick={() => onOpenPolicy?.('cookies')}
+                      >
+                        Cookie Notice
+                      </button>
+                      .
+                    </span>
+                  </label>
+                </>
+              )}
 
-                <label className="hb-field-label" htmlFor="hb-login-code">
-                  <KeyRound size={13} /> 6-digit login code
-                </label>
-                <input
-                  ref={codeRef}
-                  id="hb-login-code"
-                  type="text"
-                  inputMode="numeric"
-                  autoComplete="one-time-code"
-                  maxLength={6}
-                  className="hb-text-input hb-otp-input"
-                  placeholder="000000"
-                  value={code}
-                  onChange={(e) => setCode(e.target.value.replace(/[^\d]/g, '').slice(0, 6))}
-                  disabled={busy}
-                />
-
-                {error && (
-                  <div className="hb-form-error" role="alert">
-                    {error}
-                  </div>
-                )}
-
-                <motion.button
-                  type="submit"
-                  className="hb-btn-primary"
-                  style={{ width: '100%', justifyContent: 'center', marginTop: 14 }}
-                  disabled={busy || code.length !== 6}
-                  whileHover={{ scale: 1.015 }}
-                  whileTap={{ scale: 0.98 }}
-                >
-                  {busy ? 'Verifying…' : 'Verify & continue'}
-                </motion.button>
-
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 14, fontSize: 13 }}>
-                  <span style={{ color: 'var(--hb-muted)' }}>Didn’t get it? Check spam or</span>
-                  <button
-                    type="button"
-                    className="hb-inline-policy-link"
-                    disabled={busy || cooldown > 0}
-                    onClick={handleRequestCode}
-                  >
-                    {cooldown > 0 ? `Resend in ${cooldown}s` : 'Resend code'}
-                  </button>
+              {error && (
+                <div className="hb-form-error" role="alert">
+                  {error}
                 </div>
-              </form>
-            )}
+              )}
+
+              <motion.button
+                type="submit"
+                className="hb-btn-primary"
+                style={{ width: '100%', justifyContent: 'center', marginTop: 14 }}
+                disabled={busy}
+                whileHover={{ scale: 1.015 }}
+                whileTap={{ scale: 0.98 }}
+              >
+                <Sparkles size={15} />{' '}
+                {busy
+                  ? mode === 'signup'
+                    ? 'Creating account…'
+                    : 'Signing in…'
+                  : mode === 'signup'
+                    ? 'Create account & continue'
+                    : 'Sign in'}
+              </motion.button>
+
+              <p className="hb-field-hint" style={{ marginTop: 12 }}>
+                Your recipient never creates an account or sees Hintboxd on QuizPop!. Passwords are salted and hashed with <code>scrypt</code>.
+              </p>
+            </form>
           </motion.div>
         </motion.div>
       )}

@@ -118,21 +118,16 @@ test('HTTP integration: built dist/ routes, optimized assets, email OTP login, c
     // Unauthenticated create must fail with 401
     assert.equal((await post({ action: 'create' })).status, 401);
 
-    // Localhost email OTP login
-    const reqOtp = await post({ action: 'auth_request', email: 'giver@example.com', acceptedPolicies: true });
-    assert.equal(reqOtp.status, 200);
-    const { devCode } = await reqOtp.json();
-    assert.match(devCode, /^\d{6}$/);
-
-    const verRes = await post({
-      action: 'auth_verify',
+    // Email + password signup
+    const signupRes = await post({
+      action: 'auth_signup',
       email: 'giver@example.com',
-      code: devCode,
+      password: 'Password123',
       acceptedPolicies: true,
     });
-    assert.equal(verRes.status, 200);
-    const cookie = (verRes.headers.get('set-cookie') || '').split(';')[0];
-    const { csrfToken } = await verRes.json();
+    assert.equal(signupRes.status, 200);
+    const cookie = (signupRes.headers.get('set-cookie') || '').split(';')[0];
+    const { csrfToken } = await signupRes.json();
 
     const authHeaders = { Cookie: cookie, 'X-CSRF-Token': csrfToken };
 

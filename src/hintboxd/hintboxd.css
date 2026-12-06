@@ -2737,3 +2737,54 @@ body {
     padding: 20px 18px;
   }
 }
+
+.hb-auth-switch {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  padding: 4px;
+  border-radius: 12px;
+  background: rgba(253, 246, 234, 0.06);
+  border: 1px solid rgba(253, 246, 234, 0.12);
+  margin-bottom: 16px;
+}
+
+.hb-auth-switch-btn {
+  padding: 9px 12px;
+  border-radius: 9px;
+  border: none;
+  background: transparent;
+  color: var(--hb-muted);
+  font-size: 13.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.18s ease, color 0.18s ease;
+}
+
+.hb-auth-switch-btn.active {
+  background: rgba(244, 201, 119, 0.18);
+  color: var(--hb-cream);
+}
+
+.hb-password-wrap {
+  position: relative;
+}
+
+.hb-password-toggle {
+  position: absolute;
+  top: 50%;
+  right: 10px;
+  transform: translateY(-65%);
+  background: none;
+  border: none;
+  color: var(--hb-muted);
+  cursor: pointer;
+  padding: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.hb-password-toggle:hover {
+  color: var(--hb-cream);
+}

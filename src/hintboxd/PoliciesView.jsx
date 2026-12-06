@@ -69,13 +69,13 @@ export function PoliciesView({ activePolicy = 'privacy', onSelectPolicy, onBack 
             <h3>2. What personal data we collect</h3>
             <ul>
               <li>
-                <strong>Givers (signed-in account holders):</strong> Your email address (used strictly to send 6-digit one-time login codes and sync your links across devices), account creation and last-login timestamps, policy acceptance timestamp, and the link details you save (optional recipient nickname, occasion, INR budget preference, chosen gift, and replaced/excluded gift IDs). <strong>Do not enter your recipient’s email, phone number, address, or sensitive personal information</strong> into the nickname or occasion fields.
+                <strong>Givers (signed-in account holders):</strong> Your email address, a salted cryptographic hash of your password (never stored in plaintext), account creation and last-login timestamps, policy acceptance timestamp, and the link details you save (optional recipient nickname, occasion, INR budget preference, chosen gift, and replaced/excluded gift IDs). <strong>Do not enter your recipient’s email, phone number, address, or sensitive personal information</strong> into the nickname or occasion fields.
               </li>
               <li>
                 <strong>Quiz players (recipients on QuizPop!):</strong> Players do not create an account and do not provide an email address. Gameplay runs locally in the player’s browser. Quiz answers are transmitted to our servers <em>only</em> if the player confirms they are 18+ and explicitly taps <strong>Share choices</strong> after viewing their result.
               </li>
               <li>
-                <strong>Technical &amp; abuse-prevention data:</strong> Short-lived hashed IP rate-limit counters used solely to block automated spam and brute-force login attempts. We do not log email login codes, session tokens, quiz answers, or withdrawal secrets.
+                <strong>Technical &amp; abuse-prevention data:</strong> Short-lived hashed IP rate-limit counters and temporary failed-login lockout timestamps used solely to block automated spam and brute-force attacks. We do not log passwords, session tokens, quiz answers, or withdrawal secrets.
               </li>
             </ul>
 
@@ -89,16 +89,14 @@ export function PoliciesView({ activePolicy = 'privacy', onSelectPolicy, onBack 
 
             <h3>4. Data retention &amp; automatic expiry</h3>
             <ul>
-              <li><strong>One-time login codes:</strong> Expire automatically after 10 minutes and are deleted immediately once used or locked out.</li>
               <li><strong>Quiz links &amp; shared answers:</strong> Expire automatically 30 days after creation. Revoked links and player-withdrawn answers are stripped of quiz choices immediately.</li>
-              <li><strong>Sign-in sessions:</strong> Valid for up to 30 days unless you sign out earlier.</li>
+              <li><strong>Sign-in sessions:</strong> Valid for up to 30 days unless you sign out earlier or change your password.</li>
               <li><strong>Account records:</strong> Retained while your account is active and erased immediately when you use <strong>Delete my account &amp; all links</strong>.</li>
             </ul>
 
             <h3>5. Service providers (sub-processors)</h3>
             <ul>
-              <li><strong>Netlify:</strong> Hosts our web application, serverless API functions, and encrypted-at-rest Blobs storage.</li>
-              <li><strong>Email delivery provider (Resend):</strong> Receives your email address solely to deliver your 6-digit one-time login code.</li>
+              <li><strong>Netlify:</strong> Hosts our web application, serverless API functions, and encrypted-at-rest Blobs storage. No third-party email marketing or ad-tech sub-processors receive your data.</li>
             </ul>
 
             <h3>6. Your rights (India DPDP Act 2023 &amp; GDPR-aligned)</h3>
@@ -155,9 +153,9 @@ export function PoliciesView({ activePolicy = 'privacy', onSelectPolicy, onBack 
             <h2>Security Practices</h2>
             <p className="hb-policy-meta">Version {POLICY_VERSION}</p>
 
-            <h3>1. Passwordless authentication</h3>
+            <h3>1. Password storage &amp; brute-force protection</h3>
             <p>
-              Hintboxd does not store passwords. Every login uses a fresh cryptographically random 6-digit one-time code stored only as a salted SHA-256 hash, valid for 10 minutes, limited to 5 incorrect attempts, and deleted immediately upon verification.
+              Hintboxd never stores plaintext passwords. Every password is hashed server-side using memory-hard <code>scrypt</code> with a unique per-user cryptographic salt and verified using constant-time comparison to prevent timing leaks. Five consecutive failed login attempts trigger an automatic 15-minute lockout alongside per-IP and per-account rate limiting.
             </p>
 
             <h3>2. Session &amp; cross-device protection</h3>

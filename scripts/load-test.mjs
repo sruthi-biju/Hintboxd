@@ -65,22 +65,7 @@ function percentile(values, p) {
   return Number(sorted[Math.max(0, idx)].toFixed(2));
 }
 
-async function createHostClient(handler, inbox, email, ip) {
-  const reqOtp = await handler(
-    new Request(`${ORIGIN}/.netlify/functions/results`, {
-      method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        origin: ORIGIN,
-        'x-nf-client-connection-ip': ip,
-      },
-      body: JSON.stringify({ action: 'auth_request', email, acceptedPolicies: true }),
-    }),
-  );
-  if (reqOtp.status !== 200) {
-    throw new Error(`Auth request failed: ${reqOtp.status}`);
-  }
-  const code = inbox.get(email);
+async function createHostClient(handler, email, ip) {
   const res = await handler(
     new Request(`${ORIGIN}/.netlify/functions/results`, {
       method: 'POST',
@@ -89,11 +74,16 @@ async function createHostClient(handler, inbox, email, ip) {
         origin: ORIGIN,
         'x-nf-client-connection-ip': ip,
       },
-      body: JSON.stringify({ action: 'auth_verify', email, code, acceptedPolicies: true }),
+      body: JSON.stringify({
+        action: 'auth_signup',
+        email,
+        password: 'LoadTestPassword123',
+        acceptedPolicies: true,
+      }),
     }),
   );
   if (res.status !== 200) {
-    throw new Error(`Auth verify failed: ${res.status}`);
+    throw new Error(`Auth signup failed: ${res.status}`);
   }
   const cookie = parseSetCookie(res.headers.get('set-cookie'));
   const data = await res.json();
@@ -123,19 +113,14 @@ async function apiCall(handler, body, { client = null, ip = '198.51.100.1' } = {
 
 async function main() {
   const store = createDisposableBlobStore();
-  const inbox = new Map();
   // Keep rate limiting active with high synthetic burst ceiling so functional throughput is measured
   const handler = createResultsHandler({
     getStoreFn: () => store,
     allowedOrigins: [ORIGIN],
     maxActiveLinks: 500, // lifted solely for synthetic burst pool seeding
-    sendEmailFn: async ({ to, code }) => {
-      inbox.set(to, code);
-      return { ok: true, mode: 'email' };
-    },
     rateLimits: {
-      auth_request: { limit: 500, windowMs: 60 * 1000 },
-      auth_verify: { limit: 500, windowMs: 60 * 1000 },
+      auth_signup: { limit: 500, windowMs: 60 * 1000 },
+      auth_login: { limit: 500, windowMs: 60 * 1000 },
       create: { limit: 2000, windowMs: 60 * 1000 },
       send: { limit: 2000, windowMs: 60 * 1000 },
       read: { limit: 5000, windowMs: 60 * 1000 },
@@ -160,10 +145,10 @@ async function main() {
     totalOps: 0,
   };
 
-  // 1. Provision 12 isolated synthetic email-authenticated host clients
+  // 1. Provision 12 isolated synthetic email+password authenticated host clients
   const hosts = [];
   for (let i = 0; i < 12; i += 1) {
-    hosts.push(await createHostClient(handler, inbox, `load-host-${i}@example.test`, `198.51.100.${10 + i}`));
+    hosts.push(await createHostClient(handler, `load-host-${i}@example.test`, `198.51.100.${10 + i}`));
   }
 
   // 2. Pre-seed pools of synthetic invitations (100 for submits, 40 for revokes, 40 for reads)

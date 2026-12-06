@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { AlertTriangle, LogOut, ShieldCheck, Trash2, UserCheck, X } from 'lucide-react';
+import { AlertTriangle, KeyRound, LogOut, ShieldCheck, Trash2, UserCheck, X } from 'lucide-react';
 
 export function AccountModal({
   open,
@@ -11,16 +11,43 @@ export function AccountModal({
   onClose,
   onLogout,
   onLogoutAllDevices,
+  onChangePassword,
   onDeleteAccount,
   onOpenPolicy,
 }) {
+  const [showChangePw, setShowChangePw] = useState(false);
+  const [currentPw, setCurrentPw] = useState('');
+  const [newPw, setNewPw] = useState('');
+  const [pwMsg, setPwMsg] = useState('');
+  const [pwErr, setPwErr] = useState('');
+
   const [showDeleteZone, setShowDeleteZone] = useState(false);
   const [confirmEmail, setConfirmEmail] = useState('');
+  const [deletePassword, setDeletePassword] = useState('');
   const [deleteErr, setDeleteErr] = useState('');
 
   if (!user) return null;
 
   const pct = Math.min(100, Math.round((activeLinkCount / Math.max(1, maxActiveLinks)) * 100));
+
+  const handleChangePwSubmit = async (e) => {
+    e.preventDefault();
+    setPwErr('');
+    setPwMsg('');
+    if (newPw.length < 8 || !/[a-zA-Z]/.test(newPw) || !/\d/.test(newPw)) {
+      setPwErr('New password must be at least 8 characters and include a letter and a number.');
+      return;
+    }
+    const res = await onChangePassword?.(currentPw, newPw);
+    if (res?.ok) {
+      setCurrentPw('');
+      setNewPw('');
+      setShowChangePw(false);
+      setPwMsg('Password updated. Other devices have been signed out.');
+    } else {
+      setPwErr(res?.message || 'Could not update password.');
+    }
+  };
 
   const handleDeleteSubmit = async (e) => {
     e.preventDefault();
@@ -29,10 +56,17 @@ export function AccountModal({
       setDeleteErr('Please type your exact account email to confirm permanent deletion.');
       return;
     }
-    const ok = await onDeleteAccount(confirmEmail.trim().toLowerCase());
-    if (ok) {
+    if (!deletePassword) {
+      setDeleteErr('Please enter your password to confirm deletion.');
+      return;
+    }
+    const res = await onDeleteAccount(confirmEmail.trim().toLowerCase(), deletePassword);
+    if (res?.ok) {
       setShowDeleteZone(false);
       setConfirmEmail('');
+      setDeletePassword('');
+    } else {
+      setDeleteErr(res?.message || 'Could not delete account right now.');
     }
   };
 
@@ -60,7 +94,7 @@ export function AccountModal({
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
               <span className="hb-eyebrow" style={{ marginBottom: 0 }}>
-                <UserCheck size={13} /> YOUR ACCOUNT & DATA
+                <UserCheck size={13} /> YOUR ACCOUNT &amp; DATA
               </span>
               <button type="button" className="hb-icon-close" onClick={onClose} aria-label="Close account modal">
                 <X size={16} />
@@ -115,6 +149,79 @@ export function AccountModal({
               </button>
             </div>
 
+            {/* Change password */}
+            <div style={{ marginTop: 12 }}>
+              {pwMsg && (
+                <div className="hb-dev-code-banner" role="status" style={{ marginBottom: 10 }}>
+                  <span>{pwMsg}</span>
+                </div>
+              )}
+              {!showChangePw ? (
+                <button
+                  type="button"
+                  className="hb-btn-secondary"
+                  style={{ width: '100%', justifyContent: 'center' }}
+                  disabled={busy}
+                  onClick={() => {
+                    setShowChangePw(true);
+                    setPwMsg('');
+                    setPwErr('');
+                  }}
+                >
+                  <KeyRound size={14} /> Change password
+                </button>
+              ) : (
+                <form onSubmit={handleChangePwSubmit} className="hb-quota-card" style={{ marginTop: 8 }}>
+                  <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 8 }}>Change password</div>
+                  <input
+                    type="password"
+                    autoComplete="current-password"
+                    className="hb-text-input"
+                    placeholder="Current password"
+                    value={currentPw}
+                    onChange={(e) => setCurrentPw(e.target.value)}
+                    disabled={busy}
+                  />
+                  <input
+                    type="password"
+                    autoComplete="new-password"
+                    className="hb-text-input"
+                    placeholder="New password (8+ chars, letter + number)"
+                    value={newPw}
+                    onChange={(e) => setNewPw(e.target.value)}
+                    disabled={busy}
+                  />
+                  {pwErr && (
+                    <div className="hb-form-error" role="alert" style={{ marginTop: 4, marginBottom: 8 }}>
+                      {pwErr}
+                    </div>
+                  )}
+                  <div style={{ display: 'flex', gap: 8 }}>
+                    <button
+                      type="button"
+                      className="hb-btn-secondary"
+                      onClick={() => {
+                        setShowChangePw(false);
+                        setCurrentPw('');
+                        setNewPw('');
+                        setPwErr('');
+                      }}
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="submit"
+                      className="hb-btn-primary"
+                      style={{ flex: 1, justifyContent: 'center', padding: '9px 14px', fontSize: 13.5 }}
+                      disabled={busy}
+                    >
+                      {busy ? 'Updating…' : 'Update password'}
+                    </button>
+                  </div>
+                </form>
+              )}
+            </div>
+
             {/* Policy links */}
             <div className="hb-account-policies">
               <button type="button" className="hb-inline-policy-link" onClick={() => onOpenPolicy?.('privacy')}>
@@ -162,18 +269,28 @@ export function AccountModal({
                     onChange={(e) => setConfirmEmail(e.target.value)}
                     disabled={busy}
                   />
+                  <input
+                    type="password"
+                    autoComplete="current-password"
+                    className="hb-text-input"
+                    placeholder="Enter your password to confirm"
+                    value={deletePassword}
+                    onChange={(e) => setDeletePassword(e.target.value)}
+                    disabled={busy}
+                  />
                   {deleteErr && (
-                    <div className="hb-form-error" role="alert" style={{ marginTop: 8 }}>
+                    <div className="hb-form-error" role="alert" style={{ marginTop: 4, marginBottom: 8 }}>
                       {deleteErr}
                     </div>
                   )}
-                  <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
+                  <div style={{ display: 'flex', gap: 8, marginTop: 6 }}>
                     <button
                       type="button"
                       className="hb-btn-secondary"
                       onClick={() => {
                         setShowDeleteZone(false);
                         setConfirmEmail('');
+                        setDeletePassword('');
                         setDeleteErr('');
                       }}
                     >
