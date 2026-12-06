@@ -4,14 +4,17 @@ import {
   AlertTriangle,
   ArrowLeft,
   Check,
+  Clock,
   Copy,
   ExternalLink,
   Gift,
   KeyRound,
+  Pencil,
   RefreshCw,
   ShieldAlert,
   Sparkles,
   Trash2,
+  User,
 } from 'lucide-react';
 import {
   STARTING_CASH as V1_STARTING_CASH,
@@ -34,9 +37,13 @@ import {
   postResults,
 } from '../lib/client-utils.js';
 import {
+  dismissInsightNotification,
+  getDismissedInsightSecrets,
+  getSavedHostLinkBySecret,
   getSavedHostLinks,
   removeSavedHostLink,
   saveHostLinkEntry,
+  updateHostLinkRecipient,
 } from '../lib/host-storage.js';
 import { HintboxdLogo } from './HintboxdLogo.jsx';
 import { ScrollBackdrop } from './ScrollBackdrop.jsx';
@@ -46,6 +53,8 @@ import { PosterCarousel3D } from './PosterCarousel3D.jsx';
 import { ClueArcShowcase } from './ClueArcShowcase.jsx';
 import { HintboxdFooter } from './HintboxdFooter.jsx';
 import { PreviewModal } from './PreviewModal.jsx';
+import { CreateLinkModal } from './CreateLinkModal.jsx';
+import { InsightsNotification } from './InsightsNotification.jsx';
 
 function formatTime(date) {
   if (!date) return '';
@@ -181,7 +190,15 @@ export function HostApp() {
   const [tab, setTab] = useState('discover');
   const [activeIndex, setActiveIndex] = useState(DEFAULT_CHALLENGE_INDEX);
   const [previewChallenge, setPreviewChallenge] = useState(null);
+  const [createModalOpen, setCreateModalOpen] = useState(false);
+  const [createError, setCreateError] = useState('');
   const [savedLinks, setSavedLinks] = useState(() => getSavedHostLinks());
+  const [dismissedNotifs, setDismissedNotifs] = useState(() => getDismissedInsightSecrets());
+  const [checkingAllLinks, setCheckingAllLinks] = useState(false);
+  const [editingSecret, setEditingSecret] = useState('');
+  const [editNameDraft, setEditNameDraft] = useState('');
+  const [editOccasionDraft, setEditOccasionDraft] = useState('');
+  const [copiedLinkSecret, setCopiedLinkSecret] = useState('');
 
   const [hostSecret, setHostSecret] = useState(() =>
     typeof window !== 'undefined' && window.location.hash
@@ -240,6 +257,9 @@ export function HostApp() {
           verdict: decoded.outcome?.verdict || null,
         },
       }));
+      if (decoded.answers) {
+        setDismissedNotifs(dismissInsightNotification(key));
+      }
     } catch (err) {
       if (reqId !== latestReqIdRef.current) return;
       if (err.status === 404) {
@@ -268,34 +288,39 @@ export function HostApp() {
 
   const refreshSavedLinkStatuses = useCallback(async (linksList) => {
     if (!linksList || linksList.length === 0) return;
-    const recent = linksList.slice(0, 8);
-    const results = await Promise.all(
-      recent.map(async (entry) => {
-        try {
-          const data = await postResults({ action: 'read', key: entry.hostSecret });
-          const decoded = data.outcome ? data : decodeStoredRecord(data);
-          return [
-            entry.hostSecret,
-            {
-              status: decoded.answers ? 'submitted' : decoded.status || 'pending',
-              hasAnswers: Boolean(decoded.answers),
-              verdict: decoded.outcome?.verdict || null,
-            },
-          ];
-        } catch (err) {
-          if (err.status === 404) {
-            return [entry.hostSecret, { status: 'deleted', hasAnswers: false, verdict: null }];
+    setCheckingAllLinks(true);
+    try {
+      const recent = linksList.slice(0, 15);
+      const results = await Promise.all(
+        recent.map(async (entry) => {
+          try {
+            const data = await postResults({ action: 'read', key: entry.hostSecret });
+            const decoded = data.outcome ? data : decodeStoredRecord(data);
+            return [
+              entry.hostSecret,
+              {
+                status: decoded.answers ? 'submitted' : decoded.status || 'pending',
+                hasAnswers: Boolean(decoded.answers),
+                verdict: decoded.outcome?.verdict || null,
+              },
+            ];
+          } catch (err) {
+            if (err.status === 404) {
+              return [entry.hostSecret, { status: 'deleted', hasAnswers: false, verdict: null }];
+            }
+            return null;
           }
-          return null;
-        }
-      }),
-    );
-    const nextMap = {};
-    for (const pair of results) {
-      if (pair) nextMap[pair[0]] = pair[1];
-    }
-    if (Object.keys(nextMap).length > 0) {
-      setLinkStatuses((prev) => ({ ...prev, ...nextMap }));
+        }),
+      );
+      const nextMap = {};
+      for (const pair of results) {
+        if (pair) nextMap[pair[0]] = pair[1];
+      }
+      if (Object.keys(nextMap).length > 0) {
+        setLinkStatuses((prev) => ({ ...prev, ...nextMap }));
+      }
+    } finally {
+      setCheckingAllLinks(false);
     }
   }, []);
 
@@ -405,10 +430,16 @@ export function HostApp() {
     };
   }, [view, tab, savedLinks, refreshSavedLinkStatuses]);
 
-  const handleCreate = async () => {
+  const openCreateModal = () => {
+    setCreateError('');
+    setCreateModalOpen(true);
+  };
+
+  const handleCreate = async ({ recipientName = '', occasion = '' } = {}) => {
     if (busy) return;
     setBusy(true);
     setError(null);
+    setCreateError('');
     try {
       const secret = generateHostSecret();
       await postResults({ action: 'create', key: secret });
@@ -417,9 +448,12 @@ export function HostApp() {
         hostSecret: secret,
         playerToken: pToken,
         quizId: 'broke-club',
-        label: `Broke Club Gift Hunt · ${new Date().toLocaleDateString()}`,
+        recipientName,
+        occasion,
+        label: recipientName || `Broke Club Gift Hunt · ${new Date().toLocaleDateString()}`,
       });
       setSavedLinks(updatedLinks);
+      setCreateModalOpen(false);
       if (window.location.pathname.startsWith('/host')) {
         window.history.replaceState(null, '', `/host/#${secret}`);
         await openChallenge(secret);
@@ -427,17 +461,74 @@ export function HostApp() {
         window.location.assign(`/host/#${secret}`);
       }
     } catch (err) {
-      setError({
-        message:
-          err.status === 409
-            ? 'Link collision — tap Create again.'
-            : err.message || 'Could not create secret quiz link. Please try again.',
-        retryable: true,
-      });
+      const msg =
+        err.status === 409
+          ? 'Link collision — tap Create again.'
+          : err.message || 'Could not create secret quiz link. Please try again.';
+      setCreateError(msg);
+      setError({ message: msg, retryable: true });
     } finally {
       setBusy(false);
     }
   };
+
+  const startEditingRecipient = (entry) => {
+    setEditingSecret(entry.hostSecret);
+    setEditNameDraft(entry.recipientName || '');
+    setEditOccasionDraft(entry.occasion || '');
+  };
+
+  const saveEditingRecipient = (secret, playerToken = '') => {
+    const exists = getSavedHostLinkBySecret(secret);
+    const updated = exists
+      ? updateHostLinkRecipient(secret, {
+          recipientName: editNameDraft,
+          occasion: editOccasionDraft,
+        })
+      : saveHostLinkEntry({
+          hostSecret: secret,
+          playerToken,
+          recipientName: editNameDraft,
+          occasion: editOccasionDraft,
+        });
+    setSavedLinks(updated);
+    setEditingSecret('');
+  };
+
+  const copySavedPlayerLink = async (entry) => {
+    const token = entry.playerToken || (await derivePlayerToken(entry.hostSecret));
+    const url = `${window.location.origin}/play.html#${token}`;
+    const res = await copyTextWithFallback(url);
+    if (res.copied) {
+      setCopiedLinkSecret(entry.hostSecret);
+      setTimeout(() => setCopiedLinkSecret(''), 2200);
+    }
+  };
+
+  const readyInsightNotifications = savedLinks
+    .filter(
+      (entry) =>
+        linkStatuses[entry.hostSecret]?.hasAnswers &&
+        !dismissedNotifs.includes(entry.hostSecret),
+    )
+    .map((entry) => ({
+      ...entry,
+      ...linkStatuses[entry.hostSecret],
+    }));
+
+  const handleDismissNotif = (secret) => {
+    setDismissedNotifs(dismissInsightNotification(secret));
+  };
+
+  const handleDismissAllNotifs = () => {
+    let updated = dismissedNotifs;
+    for (const item of readyInsightNotifications) {
+      updated = dismissInsightNotification(item.hostSecret);
+    }
+    setDismissedNotifs(updated);
+  };
+
+  const activeSavedEntry = hostSecret ? getSavedHostLinkBySecret(hostSecret) : null;
 
   const handleDelete = async () => {
     if (busy) return;
@@ -500,6 +591,9 @@ export function HostApp() {
     setError(null);
     if (window.location.hash) {
       window.history.pushState(null, '', window.location.pathname || '/');
+    }
+    if ((nextTab === 'links' || nextTab === 'discover') && savedLinks.length > 0) {
+      refreshSavedLinkStatuses(savedLinks);
     }
   };
 
@@ -1009,7 +1103,7 @@ export function HostApp() {
                 disabled={busy}
                 whileHover={{ scale: 1.03 }}
                 whileTap={{ scale: 0.96 }}
-                onClick={handleCreate}
+                onClick={openCreateModal}
               >
                 <Gift size={14} /> {busy ? 'Creating…' : 'New secret link'}
               </motion.button>
@@ -1025,53 +1119,23 @@ export function HostApp() {
                 exit={{ opacity: 0 }}
                 transition={{ duration: 0.28 }}
               >
-                {savedLinks.some((l) => linkStatuses[l.hostSecret]?.hasAnswers) && (
-                  <div style={{ maxWidth: 960, margin: '14px auto 0', padding: '0 20px' }}>
-                    {(() => {
-                      const readyLink = savedLinks.find((l) => linkStatuses[l.hostSecret]?.hasAnswers);
-                      const readyInfo = linkStatuses[readyLink.hostSecret];
-                      return (
-                        <motion.div
-                          className="hb-card amber"
-                          initial={{ opacity: 0, y: -10 }}
-                          animate={{ opacity: 1, y: 0 }}
-                          style={{
-                            display: 'flex',
-                            justifyContent: 'space-between',
-                            alignItems: 'center',
-                            gap: 14,
-                            flexWrap: 'wrap',
-                            marginBottom: 0,
-                          }}
-                        >
-                          <div>
-                            <span className="hb-eyebrow">
-                              <Sparkles size={12} /> NEW GIFT CLUES UNWRAPPED
-                            </span>
-                            <div style={{ fontWeight: 700, fontSize: 16 }}>
-                              {readyLink.label} — results are in!
-                              {readyInfo?.verdict ? ` (${readyInfo.verdict})` : ''}
-                            </div>
-                          </div>
-                          <button
-                            type="button"
-                            className="hb-btn-primary"
-                            style={{ padding: '10px 18px', fontSize: 14 }}
-                            onClick={() => {
-                              window.location.href = `/host/#${readyLink.hostSecret}`;
-                            }}
-                          >
-                            <Gift size={15} /> Open gift recommendations →
-                          </button>
-                        </motion.div>
-                      );
-                    })()}
+                {readyInsightNotifications.length > 0 && (
+                  <div className="hb-insights-toast-wrap">
+                    <InsightsNotification
+                      items={readyInsightNotifications}
+                      onOpenDossier={(secret) => {
+                        handleDismissNotif(secret);
+                        window.location.href = `/host/#${secret}`;
+                      }}
+                      onDismiss={handleDismissNotif}
+                      onDismissAll={handleDismissAllNotifs}
+                    />
                   </div>
                 )}
 
                 <GiftHero
                   busy={busy}
-                  onCreateNow={handleCreate}
+                  onCreateNow={openCreateModal}
                   onOpenTutorial={() => {
                     goStudio('how');
                     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -1141,7 +1205,7 @@ export function HostApp() {
                               disabled={busy}
                               whileHover={{ scale: 1.04, y: -2 }}
                               whileTap={{ scale: 0.96 }}
-                              onClick={handleCreate}
+                              onClick={openCreateModal}
                             >
                               <Gift size={16} />
                               {busy ? 'Creating secret link…' : 'Create secret quiz link'}
@@ -1169,14 +1233,14 @@ export function HostApp() {
                   </div>
                 </section>
 
-                <ClueArcShowcase onTryCreate={handleCreate} />
+                <ClueArcShowcase onTryCreate={openCreateModal} />
               </motion.main>
             )}
 
             {view === 'studio' && tab === 'how' && (
               <HowItWorksTutorial
                 busy={busy}
-                onCreateNow={handleCreate}
+                onCreateNow={openCreateModal}
                 onOpenDecks={() => {
                   goStudio('library');
                   window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -1230,7 +1294,7 @@ export function HostApp() {
                               className="hb-btn-primary"
                               style={{ flex: 1, padding: '9px 12px', fontSize: 13 }}
                               disabled={busy}
-                              onClick={handleCreate}
+                              onClick={openCreateModal}
                             >
                               {busy ? 'Creating…' : 'Create link'}
                             </button>
@@ -1268,12 +1332,37 @@ export function HostApp() {
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -12 }}
               >
-                <span className="hb-eyebrow">LOCAL BROWSER BOOKMARKS</span>
-                <h1 className="hb-title" style={{ textAlign: 'left', marginTop: 4 }}>
-                  My secret gift links
-                </h1>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: 14, flexWrap: 'wrap', marginBottom: 14 }}>
+                  <div>
+                    <span className="hb-eyebrow">LOCAL BROWSER BOOKMARKS</span>
+                    <h1 className="hb-title" style={{ textAlign: 'left', margin: '4px 0 0' }}>
+                      My secret gift links
+                    </h1>
+                  </div>
+                  <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+                    {savedLinks.length > 0 && (
+                      <button
+                        type="button"
+                        className="hb-btn-secondary"
+                        disabled={checkingAllLinks}
+                        onClick={() => refreshSavedLinkStatuses(savedLinks)}
+                      >
+                        <RefreshCw size={14} /> {checkingAllLinks ? 'Checking…' : 'Refresh statuses'}
+                      </button>
+                    )}
+                    <motion.button
+                      type="button"
+                      className="hb-btn-primary"
+                      style={{ padding: '10px 18px', fontSize: 14 }}
+                      whileTap={{ scale: 0.96 }}
+                      onClick={openCreateModal}
+                    >
+                      <Gift size={15} /> New secret link
+                    </motion.button>
+                  </div>
+                </div>
                 <p style={{ color: 'var(--hb-muted)', marginBottom: 20, fontSize: 14 }}>
-                  Gift dossiers created in this browser appear here for convenience. Always bookmark your private host URL too — clearing browser storage clears this list.
+                  Track who you sent each quiz to, check their live progress, and open their unwrapped gift clues. Names are stored only in this browser.
                 </p>
 
                 {savedLinks.length === 0 ? (
@@ -1281,13 +1370,15 @@ export function HostApp() {
                     <p style={{ margin: '0 0 14px', color: 'var(--hb-muted)' }}>
                       No secret gift links saved in this browser yet.
                     </p>
-                    <button type="button" className="hb-btn-primary" onClick={() => setTab('discover')}>
-                      Pick a disguise quiz →
+                    <button type="button" className="hb-btn-primary" onClick={openCreateModal}>
+                      Create your first secret link →
                     </button>
                   </div>
                 ) : (
                   savedLinks.map((entry) => {
                     const live = linkStatuses[entry.hostSecret];
+                    const isEditing = editingSecret === entry.hostSecret;
+                    const displayName = entry.recipientName || entry.label || 'Unnamed recipient';
                     const badgeText =
                       live?.status === 'submitted'
                         ? 'Results ready — open gift guide'
@@ -1305,30 +1396,101 @@ export function HostApp() {
                     return (
                       <motion.div
                         key={entry.hostSecret}
-                        className="hb-card"
-                        whileHover={{ y: -2 }}
-                        style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}
+                        className={`hb-card ${live?.status === 'submitted' ? 'amber' : ''}`}
+                        whileHover={isEditing ? undefined : { y: -2 }}
                       >
-                        <div>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 4 }}>
-                            <span style={{ fontWeight: 700 }}>{entry.label}</span>
-                            <span className={`hb-pill ${badgeTone}`}>{badgeText}</span>
+                        {isEditing ? (
+                          <form
+                            onSubmit={(e) => {
+                              e.preventDefault();
+                              saveEditingRecipient(entry.hostSecret, entry.playerToken);
+                            }}
+                          >
+                            <div className="hb-eyebrow">EDIT RECIPIENT DETAILS</div>
+                            <div className="hb-grid-2" style={{ gap: 10 }}>
+                              <input
+                                type="text"
+                                className="hb-input hb-input-sans"
+                                placeholder="Recipient's name (e.g. Maya, Alex)"
+                                maxLength={60}
+                                autoFocus
+                                value={editNameDraft}
+                                onChange={(e) => setEditNameDraft(e.target.value)}
+                              />
+                              <input
+                                type="text"
+                                className="hb-input hb-input-sans"
+                                placeholder="Occasion or note (optional)"
+                                maxLength={60}
+                                value={editOccasionDraft}
+                                onChange={(e) => setEditOccasionDraft(e.target.value)}
+                              />
+                            </div>
+                            <div style={{ display: 'flex', gap: 8, marginTop: 4 }}>
+                              <button type="submit" className="hb-btn-primary" style={{ padding: '8px 16px', fontSize: 13 }}>
+                                <Check size={14} /> Save
+                              </button>
+                              <button
+                                type="button"
+                                className="hb-btn-secondary"
+                                style={{ padding: '8px 14px', fontSize: 13 }}
+                                onClick={() => setEditingSecret('')}
+                              >
+                                Cancel
+                              </button>
+                            </div>
+                          </form>
+                        ) : (
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
+                            <div style={{ minWidth: 0, flex: '1 1 260px' }}>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 6 }}>
+                                <span className="hb-link-recipient">
+                                  <User size={15} /> {displayName}
+                                </span>
+                                {entry.occasion && <span className="hb-pill">{entry.occasion}</span>}
+                                <span className={`hb-pill ${badgeTone}`}>{badgeText}</span>
+                              </div>
+                              <div style={{ fontSize: 12, color: 'var(--hb-muted)', fontFamily: "'JetBrains Mono', monospace", display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                                <Clock size={12} />
+                                <span>Created {new Date(entry.createdAt).toLocaleString()}</span>
+                                {live?.verdict && <span>· {live.verdict}</span>}
+                              </div>
+                            </div>
+
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                              <button
+                                type="button"
+                                className="hb-btn-secondary"
+                                style={{ padding: '8px 12px', fontSize: 13 }}
+                                onClick={() => startEditingRecipient(entry)}
+                                title="Edit recipient name"
+                              >
+                                <Pencil size={13} /> Rename
+                              </button>
+                              {live?.status !== 'deleted' && (
+                                <button
+                                  type="button"
+                                  className="hb-btn-secondary"
+                                  style={{ padding: '8px 12px', fontSize: 13 }}
+                                  onClick={() => copySavedPlayerLink(entry)}
+                                >
+                                  {copiedLinkSecret === entry.hostSecret ? <Check size={13} /> : <Copy size={13} />}
+                                  {copiedLinkSecret === entry.hostSecret ? 'Copied' : 'Copy quiz link'}
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                className="hb-btn-primary"
+                                style={{ padding: '9px 18px', fontSize: 14 }}
+                                onClick={() => {
+                                  window.location.href = `/host/#${entry.hostSecret}`;
+                                }}
+                              >
+                                {live?.status === 'submitted' ? 'View gift guide →' : 'Open progress →'}
+                              </button>
+                            </div>
                           </div>
-                          <div style={{ fontSize: 12, color: 'var(--hb-muted)', fontFamily: "'JetBrains Mono', monospace" }}>
-                            Created {new Date(entry.createdAt).toLocaleString()}
-                            {live?.verdict ? ` · ${live.verdict}` : ''}
-                          </div>
-                        </div>
-                        <button
-                          type="button"
-                          className="hb-btn-primary"
-                          style={{ padding: '9px 18px', fontSize: 14 }}
-                          onClick={() => {
-                            window.location.href = `/host/#${entry.hostSecret}`;
-                          }}
-                        >
-                          {live?.status === 'submitted' ? 'View gift guide →' : 'Open gift dossier →'}
-                        </button>
+                        )}
                       </motion.div>
                     );
                   })
@@ -1393,8 +1555,8 @@ export function HostApp() {
                 exit={{ opacity: 0, y: -10 }}
               >
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, marginBottom: 16, flexWrap: 'wrap' }}>
-                  <button type="button" className="hb-btn-secondary" onClick={() => goStudio('discover')}>
-                    <ArrowLeft size={15} /> Back to Hintboxd
+                  <button type="button" className="hb-btn-secondary" onClick={() => goStudio('links')}>
+                    <ArrowLeft size={15} /> Back to My links
                   </button>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                     {lastChecked && (
@@ -1414,6 +1576,84 @@ export function HostApp() {
                       {loadingReport ? 'Checking…' : 'Refresh results'}
                     </motion.button>
                   </div>
+                </div>
+
+                {/* Recipient Name Header Banner inside Dossier */}
+                <div className="hb-card hb-recipient-banner">
+                  {editingSecret === hostSecret ? (
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        saveEditingRecipient(
+                          hostSecret,
+                          playerUrl.includes('#') ? playerUrl.split('#')[1] : '',
+                        );
+                      }}
+                      style={{ width: '100%' }}
+                    >
+                      <div className="hb-eyebrow">NAME THIS RECIPIENT (SAVED LOCALLY)</div>
+                      <div className="hb-grid-2" style={{ gap: 10 }}>
+                        <input
+                          type="text"
+                          className="hb-input hb-input-sans"
+                          placeholder="Recipient's name (e.g. Maya, Alex)"
+                          maxLength={60}
+                          autoFocus
+                          value={editNameDraft}
+                          onChange={(e) => setEditNameDraft(e.target.value)}
+                        />
+                        <input
+                          type="text"
+                          className="hb-input hb-input-sans"
+                          placeholder="Occasion or note (optional)"
+                          maxLength={60}
+                          value={editOccasionDraft}
+                          onChange={(e) => setEditOccasionDraft(e.target.value)}
+                        />
+                      </div>
+                      <div style={{ display: 'flex', gap: 8, marginTop: 4 }}>
+                        <button type="submit" className="hb-btn-primary" style={{ padding: '8px 16px', fontSize: 13 }}>
+                          <Check size={14} /> Save
+                        </button>
+                        <button
+                          type="button"
+                          className="hb-btn-secondary"
+                          style={{ padding: '8px 14px', fontSize: 13 }}
+                          onClick={() => setEditingSecret('')}
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    </form>
+                  ) : (
+                    <>
+                      <div>
+                        <span className="hb-eyebrow" style={{ marginBottom: 4 }}>
+                          <User size={12} /> GIFT DOSSIER FOR
+                        </span>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                          <h1 style={{ fontFamily: "'Playfair Display', serif", fontSize: 'clamp(22px, 3.2vw, 30px)', margin: 0 }}>
+                            {activeSavedEntry?.recipientName || activeSavedEntry?.label || 'Unnamed recipient'}
+                          </h1>
+                          {activeSavedEntry?.occasion && (
+                            <span className="hb-pill">{activeSavedEntry.occasion}</span>
+                          )}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        className="hb-btn-secondary"
+                        style={{ padding: '8px 14px', fontSize: 13 }}
+                        onClick={() =>
+                          startEditingRecipient(
+                            activeSavedEntry || { hostSecret, recipientName: '', occasion: '' },
+                          )
+                        }
+                      >
+                        <Pencil size={13} /> {activeSavedEntry?.recipientName ? 'Edit name' : 'Add recipient name'}
+                      </button>
+                    </>
+                  )}
                 </div>
 
                 {/* Two Distinct Link Cards */}
@@ -1512,8 +1752,16 @@ export function HostApp() {
             actionLabel={busy ? 'Creating…' : 'Create secret Broke Club link →'}
             onAction={() => {
               setPreviewChallenge(null);
-              handleCreate();
+              openCreateModal();
             }}
+          />
+
+          <CreateLinkModal
+            open={createModalOpen}
+            busy={busy}
+            error={createError}
+            onClose={() => setCreateModalOpen(false)}
+            onConfirm={handleCreate}
           />
         </div>
       </div>
