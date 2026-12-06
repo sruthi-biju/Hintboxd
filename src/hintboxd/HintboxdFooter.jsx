@@ -4,7 +4,7 @@ import { ArrowUp, Gift, ShieldCheck } from 'lucide-react';
 import { CHALLENGES } from '../lib/challenges-catalog.js';
 import { HintboxdLogo } from './HintboxdLogo.jsx';
 
-export function HintboxdFooter({ onNavigateTab, onPreviewChallenge }) {
+export function HintboxdFooter({ onNavigateTab, onPreviewChallenge, onOpenPolicy }) {
   const scrollTop = () => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -103,21 +103,33 @@ export function HintboxdFooter({ onNavigateTab, onPreviewChallenge }) {
           </div>
 
           <div className="hb-footer-col">
-            <h3 className="hb-footer-heading">Trust & Privacy</h3>
-            <ul className="hb-footer-list hb-footer-notes">
+            <h3 className="hb-footer-heading">Trust & Policies</h3>
+            <ul className="hb-footer-list">
               <li>
-                <Gift size={14} /> Separate QuizPop! player experience
+                <button type="button" className="hb-footer-link" onClick={() => onOpenPolicy?.('privacy')}>
+                  <ShieldCheck size={13} style={{ marginRight: 5 }} /> Privacy Policy
+                </button>
               </li>
               <li>
-                <ShieldCheck size={14} /> Optional sharing + player withdrawal
+                <button type="button" className="hb-footer-link" onClick={() => onOpenPolicy?.('terms')}>
+                  Terms of Service
+                </button>
               </li>
               <li>
-                <ShieldCheck size={14} /> Automatic 30-day link expiry
+                <button type="button" className="hb-footer-link" onClick={() => onOpenPolicy?.('security')}>
+                  Security Practices
+                </button>
               </li>
               <li>
-                <ShieldCheck size={14} /> Delete report everywhere anytime
+                <button type="button" className="hb-footer-link" onClick={() => onOpenPolicy?.('cookies')}>
+                  Cookie Notice
+                </button>
               </li>
             </ul>
+            <p style={{ margin: '10px 0 0', fontSize: 12, color: 'var(--hb-muted)', lineHeight: 1.45 }}>
+              <Gift size={12} style={{ verticalAlign: '-2px', marginRight: 4 }} />
+              Separate QuizPop! player route · 30-day auto-expiry · Max 3 active links per account.
+            </p>
           </div>
         </div>
 

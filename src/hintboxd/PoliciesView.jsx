@@ -1,0 +1,214 @@
+import React from 'react';
+import { motion } from 'framer-motion';
+import { ArrowLeft, Cookie, FileText, Lock, ShieldCheck } from 'lucide-react';
+import { POLICY_VERSION } from '../lib/record-codec.js';
+
+const TABS = [
+  { id: 'privacy', label: 'Privacy Policy', icon: ShieldCheck },
+  { id: 'terms', label: 'Terms of Service', icon: FileText },
+  { id: 'security', label: 'Security Practices', icon: Lock },
+  { id: 'cookies', label: 'Cookie Notice', icon: Cookie },
+];
+
+export function PoliciesView({ activePolicy = 'privacy', onSelectPolicy, onBack }) {
+  return (
+    <motion.main
+      key="host-policies"
+      className="hb-policies-wrap"
+      initial={{ opacity: 0, y: 12 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={{ opacity: 0, y: -12 }}
+      transition={{ duration: 0.25 }}
+    >
+      <div className="hb-policies-top">
+        <button type="button" className="hb-btn-ghost" onClick={onBack}>
+          <ArrowLeft size={15} /> Back to Hintboxd
+        </button>
+        <span className="hb-eyebrow" style={{ marginBottom: 0 }}>
+          TRUST & LEGAL CENTER · EFFECTIVE {POLICY_VERSION}
+        </span>
+      </div>
+
+      <h1 className="hb-title" style={{ textAlign: 'left', margin: '10px 0 8px' }}>
+        Privacy, Terms & Security
+      </h1>
+      <p style={{ color: 'var(--hb-muted)', margin: '0 0 20px', fontSize: 15, lineHeight: 1.6 }}>
+        Plain-language policies explaining what Hintboxd collects when you sign in with email, how recipients stay in control on QuizPop!, and how you can delete your data at any time.
+      </p>
+
+      <div className="hb-policy-tabs" role="tablist" aria-label="Legal and security policies">
+        {TABS.map((t) => {
+          const Icon = t.icon;
+          const active = activePolicy === t.id;
+          return (
+            <button
+              key={t.id}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              className={`hb-policy-tab ${active ? 'active' : ''}`}
+              onClick={() => onSelectPolicy(t.id)}
+            >
+              <Icon size={14} /> {t.label}
+            </button>
+          );
+        })}
+      </div>
+
+      <article className="hb-panel hb-policy-article">
+        {activePolicy === 'privacy' && (
+          <>
+            <h2>Privacy Policy</h2>
+            <p className="hb-policy-meta">Version {POLICY_VERSION} · Applies to Hintboxd &amp; QuizPop! quiz links</p>
+
+            <h3>1. Who we are</h3>
+            <p>
+              Hintboxd is a personal gift-discovery platform operated by the Hintboxd team (operator legal name and support contact to be published prior to public launch). Questions or privacy requests can be sent to the operator contact listed in our deployment notices.
+            </p>
+
+            <h3>2. What personal data we collect</h3>
+            <ul>
+              <li>
+                <strong>Givers (signed-in account holders):</strong> Your email address (used strictly to send 6-digit one-time login codes and sync your links across devices), account creation and last-login timestamps, policy acceptance timestamp, and the link details you save (optional recipient nickname, occasion, INR budget preference, chosen gift, and replaced/excluded gift IDs). <strong>Do not enter your recipient’s email, phone number, address, or sensitive personal information</strong> into the nickname or occasion fields.
+              </li>
+              <li>
+                <strong>Quiz players (recipients on QuizPop!):</strong> Players do not create an account and do not provide an email address. Gameplay runs locally in the player’s browser. Quiz answers are transmitted to our servers <em>only</em> if the player confirms they are 18+ and explicitly taps <strong>Share choices</strong> after viewing their result.
+              </li>
+              <li>
+                <strong>Technical &amp; abuse-prevention data:</strong> Short-lived hashed IP rate-limit counters used solely to block automated spam and brute-force login attempts. We do not log email login codes, session tokens, quiz answers, or withdrawal secrets.
+              </li>
+            </ul>
+
+            <h3>3. How we use your data (and what we never do)</h3>
+            <p>
+              We use your data exclusively to authenticate your account, enforce the 3-active-link limit, sync your links and gift shortlists across your devices, deliver shared quiz results to you, and protect the service from abuse.
+            </p>
+            <p>
+              <strong>We never sell your data, run third-party advertising trackers, build cross-site behavioural profiles, or send marketing emails to recipients.</strong>
+            </p>
+
+            <h3>4. Data retention &amp; automatic expiry</h3>
+            <ul>
+              <li><strong>One-time login codes:</strong> Expire automatically after 10 minutes and are deleted immediately once used or locked out.</li>
+              <li><strong>Quiz links &amp; shared answers:</strong> Expire automatically 30 days after creation. Revoked links and player-withdrawn answers are stripped of quiz choices immediately.</li>
+              <li><strong>Sign-in sessions:</strong> Valid for up to 30 days unless you sign out earlier.</li>
+              <li><strong>Account records:</strong> Retained while your account is active and erased immediately when you use <strong>Delete my account &amp; all links</strong>.</li>
+            </ul>
+
+            <h3>5. Service providers (sub-processors)</h3>
+            <ul>
+              <li><strong>Netlify:</strong> Hosts our web application, serverless API functions, and encrypted-at-rest Blobs storage.</li>
+              <li><strong>Email delivery provider (Resend):</strong> Receives your email address solely to deliver your 6-digit one-time login code.</li>
+            </ul>
+
+            <h3>6. Your rights (India DPDP Act 2023 &amp; GDPR-aligned)</h3>
+            <ul>
+              <li><strong>Access &amp; portability:</strong> Sign in on any device to view all of your active links, labels, and saved gift shortlists.</li>
+              <li><strong>Correction:</strong> Edit recipient nicknames, occasions, and budgets directly in <strong>My links</strong>.</li>
+              <li><strong>Player withdrawal:</strong> Recipients who shared answers can remove them immediately from QuizPop! using <strong>Withdraw shared choices</strong>.</li>
+              <li><strong>Erasure:</strong> Delete individual links in <strong>My links</strong>, or permanently erase your entire account and all links at once from <strong>Account → Delete my account &amp; all links</strong>.</li>
+            </ul>
+
+            <h3>7. Children’s privacy</h3>
+            <p>
+              Hintboxd accounts and shared quiz transfers are intended for users aged 18 and older. On QuizPop!, anyone under 18 (or anyone preferring private play) can select <strong>Under 18 / local-only play</strong>, which blocks any server transfer of answers.
+            </p>
+          </>
+        )}
+
+        {activePolicy === 'terms' && (
+          <>
+            <h2>Terms of Service</h2>
+            <p className="hb-policy-meta">Version {POLICY_VERSION}</p>
+
+            <h3>1. Eligibility &amp; account responsibility</h3>
+            <p>
+              You must be at least 18 years old to create a Hintboxd account and generate quiz links. You are responsible for keeping access to your email inbox secure and for signing out on shared devices.
+            </p>
+
+            <h3>2. Active link limit (maximum 3 links)</h3>
+            <p>
+              Each email account may hold up to <strong>3 active quiz links</strong> at any given time (links that are waiting for a response or have received a submitted response and have not expired). Revoking or deleting an active link immediately frees up a slot to create a new link.
+            </p>
+
+            <h3>3. Acceptable use &amp; honest gifting</h3>
+            <ul>
+              <li>Use Hintboxd strictly for lawful, personal gift discovery with people you know.</li>
+              <li>Do not harass recipients, spam links, bypass rate limits, scrape the service, or submit someone else’s contact details or sensitive personal data into link labels.</li>
+              <li>QuizPop! always informs players truthfully that shared answers are visible to the person who sent the link and lets them decline or withdraw at any time.</li>
+            </ul>
+
+            <h3>4. Gift recommendations disclaimer</h3>
+            <p>
+              Hintboxd generates indicative gift ideas and estimated INR price bands from quiz preferences. Hintboxd does not sell physical products, does not guarantee merchant pricing or stock availability, and is not responsible for purchases made on third-party stores.
+            </p>
+
+            <h3>5. Availability, changes &amp; termination</h3>
+            <p>
+              We may enforce rate limits, update quiz editions, or suspend accounts engaged in abuse or automated attacks. You may stop using Hintboxd and delete your account at any time. To the fullest extent permitted by law, the service is provided “as is” without warranties of uninterrupted availability.
+            </p>
+          </>
+        )}
+
+        {activePolicy === 'security' && (
+          <>
+            <h2>Security Practices</h2>
+            <p className="hb-policy-meta">Version {POLICY_VERSION}</p>
+
+            <h3>1. Passwordless authentication</h3>
+            <p>
+              Hintboxd does not store passwords. Every login uses a fresh cryptographically random 6-digit one-time code stored only as a salted SHA-256 hash, valid for 10 minutes, limited to 5 incorrect attempts, and deleted immediately upon verification.
+            </p>
+
+            <h3>2. Session &amp; cross-device protection</h3>
+            <ul>
+              <li>Sessions are stored in <code>HttpOnly</code>, <code>Secure</code>, <code>SameSite=Lax</code> cookies that cannot be read by client-side JavaScript.</li>
+              <li>All state-changing account requests require a matching anti-CSRF token (<code>X-CSRF-Token</code>) and an allowlisted same-origin header.</li>
+              <li>Use <strong>Account → Sign out all devices</strong> to immediately invalidate every active session across all phones and browsers.</li>
+            </ul>
+
+            <h3>3. Tenant isolation &amp; API hardening</h3>
+            <ul>
+              <li>Every read, metadata update, revoke, and delete checks strict server-side ownership against your authenticated account ID; unauthorized requests receive a uniform 404.</li>
+              <li>API payloads are capped at 16 KiB on the live byte stream, rate-limited per IP and per account/token, and written with optimistic concurrency checks (<code>onlyIfNew</code> / <code>onlyIfMatch</code>) to prevent race conditions and duplicate submissions.</li>
+              <li>Strict browser headers are enforced: <code>Referrer-Policy: no-referrer</code>, <code>X-Frame-Options: DENY</code>, <code>X-Content-Type-Options: nosniff</code>, and <code>Cache-Control: private, no-store</code> on all API and host routes.</li>
+            </ul>
+
+            <h3>4. Reporting a security issue</h3>
+            <p>
+              If you believe you have discovered a vulnerability, please avoid testing against other users’ accounts or real invitation tokens and report the issue privately to the site operator with steps to reproduce.
+            </p>
+          </>
+        )}
+
+        {activePolicy === 'cookies' && (
+          <>
+            <h2>Cookie &amp; Browser Storage Notice</h2>
+            <p className="hb-policy-meta">Version {POLICY_VERSION}</p>
+
+            <h3>1. Strictly necessary cookies</h3>
+            <p>
+              Hintboxd sets <strong>one strictly necessary cookie</strong> when you sign in:
+            </p>
+            <ul>
+              <li>
+                <code>hb_host_session</code> — <code>HttpOnly; Secure; SameSite=Lax</code>, expires after 30 days (or immediately on sign-out). Keeps your signed-in session authenticated so you can access your links and shortlists securely.
+              </li>
+            </ul>
+
+            <h3>2. Local &amp; session browser storage</h3>
+            <ul>
+              <li><strong>Hintboxd (<code>localStorage</code>):</strong> Stores minor UI dismissal preferences (such as dismissed notification banners) and preserves legacy pre-login host bookmarks if present. Your account links and gift shortlist details are synced securely on our server so they work across devices.</li>
+              <li><strong>QuizPop! (<code>sessionStorage</code>):</strong> Temporarily holds the active invite token during your quiz tab session so the address bar stays clean on reload, and clears automatically when the tab closes.</li>
+            </ul>
+
+            <h3>3. No advertising or tracking cookies</h3>
+            <p>
+              We do not set advertising, retargeting, social pixel, or cross-site analytics cookies on Hintboxd or QuizPop!.
+            </p>
+          </>
+        )}
+      </article>
+    </motion.main>
+  );
+}

@@ -13,9 +13,76 @@ export { ACTIVE_QUIZ_ID, ACTIVE_QUIZ_VERSION };
 
 export const RECORD_SCHEMA_VERSION = 3;
 export const DEFAULT_EXPIRY_DAYS = 30;
+export const MAX_ACTIVE_LINKS = 3;
+export const POLICY_VERSION = '2026-12-06';
 export const CONSENT_VERSION = 'v1.1';
 export const TOKEN_REGEX = /^[a-f0-9]{64}$/;
 export const INVITATION_ID_REGEX = /^[a-f0-9]{32,64}$/;
+
+export function isInvitationActive(decoded) {
+  return Boolean(decoded && decoded.valid && (decoded.status === 'waiting' || decoded.status === 'submitted'));
+}
+
+export function sanitizeHostMeta(raw = {}, prev = {}) {
+  const base = prev && typeof prev === 'object' ? prev : {};
+  const src = raw && typeof raw === 'object' ? raw : {};
+
+  const pickStr = (field, maxLen) => {
+    if (src[field] === undefined) return typeof base[field] === 'string' ? base[field] : '';
+    if (src[field] === null) return '';
+    return String(src[field]).trim().slice(0, maxLen);
+  };
+
+  let budgetMaxInr =
+    typeof base.budgetMaxInr === 'number' && Number.isFinite(base.budgetMaxInr)
+      ? base.budgetMaxInr
+      : null;
+  if (src.budgetMaxInr !== undefined) {
+    if (src.budgetMaxInr === null || src.budgetMaxInr === '') {
+      budgetMaxInr = null;
+    } else {
+      const n = Math.round(Number(src.budgetMaxInr));
+      budgetMaxInr = Number.isFinite(n) && n > 0 && n <= 1_000_000 ? n : null;
+    }
+  }
+
+  let chosenGiftId = typeof base.chosenGiftId === 'string' ? base.chosenGiftId : null;
+  if (src.chosenGiftId !== undefined) {
+    chosenGiftId =
+      typeof src.chosenGiftId === 'string' && src.chosenGiftId.trim()
+        ? src.chosenGiftId.trim().slice(0, 64)
+        : null;
+  }
+
+  let excludedGiftIds = Array.isArray(base.excludedGiftIds) ? [...base.excludedGiftIds] : [];
+  if (Array.isArray(src.excludedGiftIds)) {
+    excludedGiftIds = [...new Set(src.excludedGiftIds.filter((s) => typeof s === 'string' && s.trim()).map((s) => s.trim().slice(0, 64)))].slice(0, 30);
+  }
+
+  let replacementReasons =
+    base.replacementReasons && typeof base.replacementReasons === 'object'
+      ? { ...base.replacementReasons }
+      : {};
+  if (src.replacementReasons && typeof src.replacementReasons === 'object' && !Array.isArray(src.replacementReasons)) {
+    const cleaned = {};
+    for (const [k, v] of Object.entries(src.replacementReasons).slice(0, 30)) {
+      if (typeof k === 'string' && typeof v === 'string') {
+        cleaned[k.slice(0, 64)] = v.slice(0, 40);
+      }
+    }
+    replacementReasons = cleaned;
+  }
+
+  return {
+    recipientName: pickStr('recipientName', 60),
+    occasion: pickStr('occasion', 40),
+    budgetMaxInr,
+    chosenGiftId,
+    excludedGiftIds,
+    replacementReasons,
+    updatedAt: new Date().toISOString(),
+  };
+}
 
 export function isValidToken(value) {
   return typeof value === 'string' && TOKEN_REGEX.test(value);
@@ -48,6 +115,7 @@ export function createChallengeRecord({
   ownerId = null,
   invitationId = null,
   idempotencyKey = null,
+  hostMeta = null,
   now = new Date(),
   expiryDays = DEFAULT_EXPIRY_DAYS,
 } = {}) {
@@ -72,6 +140,7 @@ export function createChallengeRecord({
     submitIdempotencyKey: null,
     requestDigest: null,
     withdrawalDigest: null,
+    hostMeta: hostMeta ? sanitizeHostMeta(hostMeta) : sanitizeHostMeta({}),
   };
 }
 
@@ -123,6 +192,7 @@ export function buildSubmittedRecord(
     submitIdempotencyKey,
     requestDigest,
     withdrawalDigest,
+    hostMeta: existingRecord?.hostMeta ? sanitizeHostMeta(existingRecord.hostMeta) : sanitizeHostMeta({}),
   };
 }
 
@@ -148,6 +218,7 @@ export function buildRevokedRecord(existingRecord, { now = new Date() } = {}) {
     submitIdempotencyKey: null,
     requestDigest: null,
     withdrawalDigest: null,
+    hostMeta: existingRecord?.hostMeta ? sanitizeHostMeta(existingRecord.hostMeta) : sanitizeHostMeta({}),
   };
 }
 
@@ -173,6 +244,7 @@ export function buildWithdrawnRecord(existingRecord, { now = new Date() } = {}) 
     submitIdempotencyKey: null,
     requestDigest: null,
     withdrawalDigest: null,
+    hostMeta: existingRecord?.hostMeta ? sanitizeHostMeta(existingRecord.hostMeta) : sanitizeHostMeta({}),
   };
 }
 
@@ -203,6 +275,10 @@ export function decodeStoredRecord(raw, { now = new Date() } = {}) {
     typeof raw.submitIdempotencyKey === 'string' ? raw.submitIdempotencyKey : null;
   const requestDigest = typeof raw.requestDigest === 'string' ? raw.requestDigest : null;
   const withdrawalDigest = typeof raw.withdrawalDigest === 'string' ? raw.withdrawalDigest : null;
+  const hostMeta =
+    raw.hostMeta && typeof raw.hostMeta === 'object' && !Array.isArray(raw.hostMeta)
+      ? sanitizeHostMeta(raw.hostMeta)
+      : null;
 
   const rawAnswers =
     raw.answers !== undefined
@@ -237,6 +313,7 @@ export function decodeStoredRecord(raw, { now = new Date() } = {}) {
     submitIdempotencyKey,
     requestDigest,
     withdrawalDigest,
+    hostMeta,
   };
 
   if (raw.status === 'revoked' || revokedAt) {

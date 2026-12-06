@@ -1,19 +1,23 @@
 import { getStore } from '@netlify/blobs';
-import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+import { createHash, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 import {
   ACTIVE_QUIZ_ID,
   ACTIVE_QUIZ_VERSION,
   CONSENT_VERSION,
   DEFAULT_EXPIRY_DAYS,
+  MAX_ACTIVE_LINKS,
+  POLICY_VERSION,
   buildRevokedRecord,
   buildSubmittedRecord,
   buildWithdrawnRecord,
   createChallengeRecord,
   decodeStoredRecord,
   getAllowedSubmissionUpgrade,
+  isInvitationActive,
   isValidInvitationId,
   isValidToken,
   replayByVersion,
+  sanitizeHostMeta,
 } from '../../src/lib/record-codec.js';
 import {
   getPublicQuizConfig,
@@ -21,11 +25,16 @@ import {
 } from '../../src/lib/quiz-registry.js';
 
 const ALLOWED_ACTIONS = new Set([
+  'auth_request',
+  'auth_verify',
+  'auth_logout',
+  'auth_delete_account',
   'session',
   'create',
   'resolve',
   'list',
   'read',
+  'update_meta',
   'send',
   'withdraw',
   'revoke',
@@ -37,14 +46,20 @@ const ALLOWED_ACTIONS = new Set([
 const MAX_BODY_BYTES = 16 * 1024;
 const SESSION_COOKIE = 'hb_host_session';
 const SESSION_TTL_SEC = DEFAULT_EXPIRY_DAYS * 24 * 60 * 60;
+const OTP_TTL_MS = 10 * 60 * 1000;
+const OTP_MAX_ATTEMPTS = 5;
 const LIST_BATCH_CAP = 20;
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 const DEFAULT_RATE_LIMITS = Object.freeze({
+  auth_request: { limit: 5, windowMs: 15 * 60 * 1000 },
+  auth_verify: { limit: 10, windowMs: 15 * 60 * 1000 },
   create: { limit: 10, windowMs: 10 * 60 * 1000 },
   send: { limit: 5, windowMs: 60 * 1000 },
   read: { limit: 30, windowMs: 60 * 1000 },
   list: { limit: 30, windowMs: 60 * 1000 },
-  session: { limit: 20, windowMs: 10 * 60 * 1000 },
+  update_meta: { limit: 30, windowMs: 60 * 1000 },
+  session: { limit: 30, windowMs: 10 * 60 * 1000 },
 });
 
 function sha256Hex(value) {
@@ -58,6 +73,13 @@ function safeEqualHex(a, b) {
   } catch {
     return false;
   }
+}
+
+function normalizeEmail(raw) {
+  if (typeof raw !== 'string') return '';
+  const cleaned = raw.trim().toLowerCase();
+  if (!cleaned || cleaned.length > 254 || !EMAIL_REGEX.test(cleaned)) return '';
+  return cleaned;
 }
 
 function reply(payload, status = 200, extraHeaders = {}) {
@@ -96,6 +118,18 @@ function buildSessionCookie(token, { secure = true } = {}) {
   return parts.join('; ');
 }
 
+function buildClearSessionCookie({ secure = true } = {}) {
+  const parts = [
+    `${SESSION_COOKIE}=`,
+    'HttpOnly',
+    'SameSite=Lax',
+    'Path=/',
+    'Max-Age=0',
+  ];
+  if (secure) parts.push('Secure');
+  return parts.join('; ');
+}
+
 function isHttpsRequest(req) {
   try {
     const proto = req.headers?.get?.('x-forwarded-proto');
@@ -103,6 +137,15 @@ function isHttpsRequest(req) {
     return new URL(req.url).protocol === 'https:';
   } catch {
     return true;
+  }
+}
+
+function isLocalhostRequest(req) {
+  try {
+    const host = new URL(req.url).hostname;
+    return host === 'localhost' || host === '127.0.0.1';
+  } catch {
+    return false;
   }
 }
 
@@ -221,7 +264,59 @@ async function checkRateLimit(db, bucketKey, rule, nowMs) {
   }
 }
 
-async function loadHostSession(db, req, nowMs) {
+async function defaultSendEmail({ to, code, req }) {
+  const apiKey = process.env.RESEND_API_KEY;
+  if (apiKey) {
+    const from = process.env.AUTH_EMAIL_FROM || 'Hintboxd <onboarding@resend.dev>';
+    const res = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        from,
+        to: [to],
+        subject: `Your Hintboxd login code: ${code}`,
+        text: [
+          `Your Hintboxd one-time sign-in code is: ${code}`,
+          '',
+          'This code expires in 10 minutes and can only be used once.',
+          'If you did not request this code, you can safely ignore this email.',
+        ].join('\n'),
+      }),
+    });
+    if (!res.ok) {
+      return { ok: false, status: 502, error: 'email_send_failed', message: 'Could not send login code right now. Please try again.' };
+    }
+    return { ok: true, mode: 'email' };
+  }
+
+  // Strictly localhost-only dev preview — NEVER returns OTP codes on Netlify or production hosts!
+  const allowLocalDev =
+    process.env.NETLIFY !== 'true' &&
+    process.env.NODE_ENV !== 'production' &&
+    isLocalhostRequest(req);
+  if (allowLocalDev) {
+    return { ok: true, mode: 'local_dev', devCode: code };
+  }
+
+  return {
+    ok: false,
+    status: 503,
+    error: 'email_provider_unconfigured',
+    message: 'Email login delivery is not configured on this environment yet. Set RESEND_API_KEY in Netlify environment variables.',
+  };
+}
+
+async function loadAccountByEmailHash(db, emailHash) {
+  if (!emailHash) return null;
+  const item = await db.getWithMetadata(`acct:${emailHash}`, { type: 'json' });
+  if (!item?.data || !item.data.accountId) return null;
+  return { key: `acct:${emailHash}`, etag: item.etag, data: item.data };
+}
+
+async function loadAuthenticatedSession(db, req, nowMs) {
   const cookies = parseCookies(req.headers?.get?.('cookie'));
   const rawToken = cookies[SESSION_COOKIE];
   if (!rawToken || !/^[a-f0-9]{64}$/.test(rawToken)) return null;
@@ -229,52 +324,96 @@ async function loadHostSession(db, req, nowMs) {
   const digest = sha256Hex(rawToken);
   const item = await db.getWithMetadata(`sess:${digest}`, { type: 'json' });
   const data = item?.data;
-  if (!data || !data.ownerId) return null;
+  if (!data || !data.ownerId || !data.emailHash) return null;
   if (data.expiresAt && Date.parse(data.expiresAt) <= nowMs) return null;
+
+  const account = await loadAccountByEmailHash(db, data.emailHash);
+  if (!account) return null;
+  if ((account.data.sessionVersion || 1) !== (data.sessionVersion || 1)) return null;
+
   return {
     digest,
     etag: item.etag,
     data,
+    account,
   };
 }
 
-async function createHostSession(db, now) {
+async function createAccountSession(db, account, now) {
   const rawToken = randomBytes(32).toString('hex');
   const digest = sha256Hex(rawToken);
-  const ownerId = randomBytes(16).toString('hex');
   const csrfToken = randomBytes(24).toString('hex');
   const createdAt = now.toISOString();
   const expiresAt = new Date(now.getTime() + SESSION_TTL_SEC * 1000).toISOString();
   const sessionData = {
-    ownerId,
+    sessionType: 'account',
+    ownerId: account.data.accountId,
+    accountId: account.data.accountId,
+    emailHash: account.data.emailHash,
+    email: account.data.email,
+    sessionVersion: account.data.sessionVersion || 1,
     csrfToken,
     createdAt,
     expiresAt,
-    invitationIds: [],
   };
   await db.setJSON(`sess:${digest}`, sessionData, { onlyIfNew: true });
   return { rawToken, digest, data: sessionData };
 }
 
-async function appendInvitationToSession(db, session, invitationId) {
-  if (!session || !invitationId) return;
-  const current = Array.isArray(session.data.invitationIds) ? session.data.invitationIds : [];
-  if (current.includes(invitationId)) return;
-  const updated = {
-    ...session.data,
-    invitationIds: [invitationId, ...current].slice(0, 60),
-  };
-  await db.setJSON(`sess:${session.digest}`, updated);
-  session.data = updated;
+async function inspectAccountLinks(db, account, now) {
+  const ids = Array.isArray(account?.data?.invitationIds) ? account.data.invitationIds : [];
+  let activeCount = 0;
+  const existingIds = [];
+  const items = [];
+
+  for (const id of ids.slice(0, LIST_BATCH_CAP)) {
+    const item = await db.getWithMetadata(id, { type: 'json' });
+    if (!item?.data) continue;
+    if (item.data.ownerId && item.data.ownerId !== account.data.accountId) continue;
+    const decoded = decodeStoredRecord(item.data, { now });
+    if (!decoded.valid) continue;
+
+    existingIds.push(id);
+    if (isInvitationActive(decoded)) {
+      activeCount += 1;
+    }
+    items.push({
+      invitationId: id,
+      playerToken: id,
+      quizId: decoded.quizId,
+      quizVersion: decoded.quizVersion,
+      status: decoded.status,
+      hasAnswers: decoded.status === 'submitted',
+      createdAt: decoded.createdAt,
+      submittedAt: decoded.submittedAt,
+      expiresAt: decoded.expiresAt,
+      verdict: decoded.outcome?.verdict || null,
+      hostMeta: decoded.hostMeta || null,
+    });
+  }
+
+  return { activeCount, existingIds, items };
 }
 
-async function removeInvitationFromSession(db, session, invitationId) {
-  if (!session || !invitationId) return;
-  const current = Array.isArray(session.data.invitationIds) ? session.data.invitationIds : [];
+async function appendInvitationToAccount(db, account, invitationId) {
+  if (!account || !invitationId) return;
+  const current = Array.isArray(account.data.invitationIds) ? account.data.invitationIds : [];
+  if (current.includes(invitationId)) return;
+  const updated = {
+    ...account.data,
+    invitationIds: [invitationId, ...current].slice(0, 60),
+  };
+  await db.setJSON(account.key, updated);
+  account.data = updated;
+}
+
+async function removeInvitationFromAccount(db, account, invitationId) {
+  if (!account || !invitationId) return;
+  const current = Array.isArray(account.data.invitationIds) ? account.data.invitationIds : [];
   const next = current.filter((id) => id !== invitationId);
-  const updated = { ...session.data, invitationIds: next };
-  await db.setJSON(`sess:${session.digest}`, updated);
-  session.data = updated;
+  const updated = { ...account.data, invitationIds: next };
+  await db.setJSON(account.key, updated);
+  account.data = updated;
 }
 
 export function createResultsHandler({
@@ -282,6 +421,8 @@ export function createResultsHandler({
   nowFn = () => new Date(),
   rateLimits = DEFAULT_RATE_LIMITS,
   allowedOrigins = null,
+  sendEmailFn = defaultSendEmail,
+  maxActiveLinks = MAX_ACTIVE_LINKS,
 } = {}) {
   return async function handleResults(req) {
     if (req.method !== 'POST') {
@@ -298,7 +439,16 @@ export function createResultsHandler({
     }
 
     const body = parsed.body;
-    const { action, key, invitationId, answers, idempotencyKey, withdrawalToken, quizId, quizVersion } = body;
+    const {
+      action,
+      key,
+      invitationId,
+      answers,
+      idempotencyKey,
+      withdrawalToken,
+      quizId,
+      quizVersion,
+    } = body;
 
     if (typeof action !== 'string' || !ALLOWED_ACTIONS.has(action)) {
       return reply({ error: 'invalid_action', message: 'Unsupported action.' }, 400);
@@ -318,6 +468,14 @@ export function createResultsHandler({
       }
     }
 
+    const now = nowFn();
+    const nowMs = now.getTime();
+    const clientIp =
+      req.headers?.get?.('x-nf-client-connection-ip') ||
+      req.headers?.get?.('x-forwarded-for')?.split(',')[0]?.trim() ||
+      'unknown';
+    const clientIpHash = sha256Hex(clientIp).slice(0, 16);
+
     let db;
     try {
       db = getStoreFn();
@@ -325,55 +483,248 @@ export function createResultsHandler({
       return reply({ error: 'storage_unavailable', message: 'Storage is temporarily unavailable.' }, 503);
     }
 
-    const now = nowFn();
-    const nowMs = now.getTime();
-    const clientIpHash = sha256Hex(
-      req.headers?.get?.('x-nf-client-connection-ip') ||
-        req.headers?.get?.('x-forwarded-for') ||
-        'local',
-    ).slice(0, 16);
-
     try {
-      // --- 1. SESSION BOOTSTRAP (opaque HttpOnly guest host session) ---
-      if (action === 'session') {
-        const existing = await loadHostSession(db, req, nowMs);
-        if (existing) {
-          return reply({
-            ok: true,
-            hasSession: true,
-            csrfToken: existing.data.csrfToken,
-            expiresAt: existing.data.expiresAt,
-            oidcEnabled: Boolean(process.env.OIDC_ISSUER && process.env.OIDC_CLIENT_ID),
-          });
+      // --- AUTH 1: REQUEST EMAIL LOGIN CODE (OTP) ---
+      if (action === 'auth_request') {
+        const email = normalizeEmail(body.email);
+        if (!email) {
+          return reply({ error: 'invalid_email', message: 'Please enter a valid email address.' }, 400);
         }
 
+        const emailHash = sha256Hex(email);
+        const existingAccount = await loadAccountByEmailHash(db, emailHash);
+
+        if (!existingAccount && body.acceptedPolicies !== true) {
+          return reply(
+            {
+              error: 'policies_required',
+              message: 'Please confirm you are 18+ and accept our Privacy Policy, Terms of Service, and Cookie Notice.',
+            },
+            400,
+          );
+        }
+
+        const ipRl = await checkRateLimit(db, `authreq_ip:${clientIpHash}`, rateLimits?.auth_request, nowMs);
+        const emailRl = await checkRateLimit(
+          db,
+          `authreq_em:${emailHash.slice(0, 16)}`,
+          rateLimits?.auth_request,
+          nowMs,
+        );
+        if (!ipRl.allowed || !emailRl.allowed) {
+          const retryAfter = Math.max(ipRl.retryAfterSec || 0, emailRl.retryAfterSec || 0, 1);
+          return reply(
+            { error: 'rate_limited', message: 'Too many login code requests. Please wait a few minutes.' },
+            429,
+            { 'Retry-After': String(retryAfter) },
+          );
+        }
+
+        const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
+        const salt = randomBytes(16).toString('hex');
+        const otpRecord = {
+          codeDigest: sha256Hex(`${salt}:${code}`),
+          salt,
+          createdAt: now.toISOString(),
+          expiresAt: new Date(nowMs + OTP_TTL_MS).toISOString(),
+          attempts: 0,
+          maxAttempts: OTP_MAX_ATTEMPTS,
+        };
+
+        const delivery = await sendEmailFn({ to: email, code, req });
+        if (!delivery || !delivery.ok) {
+          return reply(
+            {
+              error: delivery?.error || 'email_send_failed',
+              message: delivery?.message || 'Could not deliver login code.',
+            },
+            delivery?.status || 503,
+          );
+        }
+
+        await db.setJSON(`otp:${emailHash}`, otpRecord);
+
+        const payload = {
+          ok: true,
+          sent: true,
+          email,
+          expiresInSec: Math.round(OTP_TTL_MS / 1000),
+          existingAccount: Boolean(existingAccount),
+        };
+        if (delivery.devCode) {
+          payload.devCode = delivery.devCode;
+        }
+        return reply(payload, 200);
+      }
+
+      // --- AUTH 2: VERIFY EMAIL LOGIN CODE & ISSUE HTTPONLY SESSION ---
+      if (action === 'auth_verify') {
+        const email = normalizeEmail(body.email);
+        const code = typeof body.code === 'string' ? body.code.trim().replace(/\s+/g, '') : '';
+        if (!email || !/^\d{6}$/.test(code)) {
+          return reply({ error: 'invalid_code', message: 'Enter the 6-digit login code sent to your email.' }, 400);
+        }
+
+        const emailHash = sha256Hex(email);
+        const ipRl = await checkRateLimit(db, `authver_ip:${clientIpHash}`, rateLimits?.auth_verify, nowMs);
+        const emRl = await checkRateLimit(
+          db,
+          `authver_em:${emailHash.slice(0, 16)}`,
+          rateLimits?.auth_verify,
+          nowMs,
+        );
+        if (!ipRl.allowed || !emRl.allowed) {
+          const retryAfter = Math.max(ipRl.retryAfterSec || 0, emRl.retryAfterSec || 0, 1);
+          return reply(
+            { error: 'rate_limited', message: 'Too many verification attempts. Please wait and request a new code.' },
+            429,
+            { 'Retry-After': String(retryAfter) },
+          );
+        }
+
+        const otpItem = await db.getWithMetadata(`otp:${emailHash}`, { type: 'json' });
+        const otp = otpItem?.data;
+        if (!otp || !otp.codeDigest || !otp.salt) {
+          return reply({ error: 'code_expired', message: 'Login code expired or not found. Request a new code.' }, 400);
+        }
+        if (Date.parse(otp.expiresAt) <= nowMs) {
+          await db.delete(`otp:${emailHash}`);
+          return reply({ error: 'code_expired', message: 'This login code has expired. Request a new code.' }, 400);
+        }
+        if ((otp.attempts || 0) >= (otp.maxAttempts || OTP_MAX_ATTEMPTS)) {
+          await db.delete(`otp:${emailHash}`);
+          return reply({ error: 'code_locked', message: 'Too many incorrect attempts. Request a new code.' }, 400);
+        }
+
+        const expectedDigest = sha256Hex(`${otp.salt}:${code}`);
+        if (!safeEqualHex(expectedDigest, otp.codeDigest)) {
+          const nextAttempts = (otp.attempts || 0) + 1;
+          if (nextAttempts >= (otp.maxAttempts || OTP_MAX_ATTEMPTS)) {
+            await db.delete(`otp:${emailHash}`);
+            return reply({ error: 'code_locked', message: 'Too many incorrect attempts. Request a new code.' }, 400);
+          }
+          await db.setJSON(`otp:${emailHash}`, { ...otp, attempts: nextAttempts });
+          return reply(
+            {
+              error: 'incorrect_code',
+              message: `Incorrect code. ${(otp.maxAttempts || OTP_MAX_ATTEMPTS) - nextAttempts} attempts remaining.`,
+            },
+            400,
+          );
+        }
+
+        // Single-use OTP: delete immediately
+        await db.delete(`otp:${emailHash}`);
+
+        let account = await loadAccountByEmailHash(db, emailHash);
+        if (!account) {
+          if (body.acceptedPolicies !== true) {
+            return reply(
+              {
+                error: 'policies_required',
+                message: 'Please accept the Privacy Policy, Terms of Service, and Cookie Notice to create an account.',
+              },
+              400,
+            );
+          }
+          const newAccount = {
+            schemaVersion: 1,
+            accountId: `acct_${randomBytes(16).toString('hex')}`,
+            email,
+            emailHash,
+            createdAt: now.toISOString(),
+            lastLoginAt: now.toISOString(),
+            policyAcceptedAt: now.toISOString(),
+            policyVersion: POLICY_VERSION,
+            sessionVersion: 1,
+            invitationIds: [],
+          };
+          await db.setJSON(`acct:${emailHash}`, newAccount);
+          account = { key: `acct:${emailHash}`, data: newAccount };
+        } else {
+          const updatedAcct = {
+            ...account.data,
+            lastLoginAt: now.toISOString(),
+            ...(body.acceptedPolicies === true && !account.data.policyAcceptedAt
+              ? { policyAcceptedAt: now.toISOString(), policyVersion: POLICY_VERSION }
+              : {}),
+          };
+          await db.setJSON(account.key, updatedAcct);
+          account.data = updatedAcct;
+        }
+
+        const createdSession = await createAccountSession(db, account, now);
+        const { activeCount } = await inspectAccountLinks(db, account, now);
+
+        return reply(
+          {
+            ok: true,
+            authenticated: true,
+            user: {
+              email: account.data.email,
+              accountId: account.data.accountId,
+              createdAt: account.data.createdAt,
+              policyAcceptedAt: account.data.policyAcceptedAt,
+              policyVersion: account.data.policyVersion,
+            },
+            csrfToken: createdSession.data.csrfToken,
+            activeLinkCount: activeCount,
+            maxActiveLinks,
+          },
+          200,
+          { 'Set-Cookie': buildSessionCookie(createdSession.rawToken, { secure: isHttpsRequest(req) }) },
+        );
+      }
+
+      // --- 1. SESSION CHECK (NEVER creates anonymous accounts) ---
+      if (action === 'session') {
         const rl = await checkRateLimit(db, `session:${clientIpHash}`, rateLimits?.session, nowMs);
         if (!rl.allowed) {
           return reply(
-            { error: 'rate_limited', message: 'Too many session requests. Try again shortly.' },
+            { error: 'rate_limited', message: 'Too many session checks. Please wait a moment.' },
             429,
             { 'Retry-After': String(rl.retryAfterSec) },
           );
         }
 
-        const created = await createHostSession(db, now);
+        const existing = await loadAuthenticatedSession(db, req, nowMs);
+        if (existing) {
+          const { activeCount } = await inspectAccountLinks(db, existing.account, now);
+          return reply({
+            ok: true,
+            authenticated: true,
+            user: {
+              email: existing.account.data.email,
+              accountId: existing.account.data.accountId,
+              createdAt: existing.account.data.createdAt,
+              policyAcceptedAt: existing.account.data.policyAcceptedAt,
+              policyVersion: existing.account.data.policyVersion,
+            },
+            csrfToken: existing.data.csrfToken,
+            activeLinkCount: activeCount,
+            maxActiveLinks,
+          });
+        }
+
+        const hadCookie = Boolean(parseCookies(req.headers?.get?.('cookie'))[SESSION_COOKIE]);
         return reply(
           {
             ok: true,
-            hasSession: true,
-            csrfToken: created.data.csrfToken,
-            expiresAt: created.data.expiresAt,
-            oidcEnabled: Boolean(process.env.OIDC_ISSUER && process.env.OIDC_CLIENT_ID),
+            authenticated: false,
+            user: null,
+            csrfToken: null,
+            activeLinkCount: 0,
+            maxActiveLinks,
           },
           200,
-          { 'Set-Cookie': buildSessionCookie(created.rawToken, { secure: isHttpsRequest(req) }) },
+          hadCookie ? { 'Set-Cookie': buildClearSessionCookie({ secure: isHttpsRequest(req) }) } : {},
         );
       }
 
-      // --- 2. PLAYER RESOLVE (returns public quiz config & availability ONLY) ---
+      // --- 2. PUBLIC PLAYER RESOLVE (strictly allowlisted, zero host/email/account metadata) ---
       if (action === 'resolve') {
         if (!isValidToken(key)) {
-          return reply({ available: false, reason: 'invalid' }, 400);
+          return reply({ available: false, reason: 'invalid' }, 200);
         }
         const item = await db.getWithMetadata(key, { type: 'json' });
         if (!item?.data) {
@@ -393,7 +744,6 @@ export function createResultsHandler({
           return reply({ available: false, reason: 'used' }, 200);
         }
 
-        // Strict allowlist: NEVER return ownerId, budget, notes, or host metadata
         const targetQuizId =
           decoded.quizId === 'broke-club' && decoded.quizVersion === 1
             ? ACTIVE_QUIZ_ID
@@ -410,7 +760,7 @@ export function createResultsHandler({
         });
       }
 
-      // --- 3. PRIVACY-SAFE NO-OP START (preserves backward compat without recording pre-consent activity) ---
+      // --- 3. PRIVACY-SAFE NO-OP START ---
       if (action === 'start') {
         if (!isValidToken(key)) {
           return reply({ error: 'invalid_key', message: 'Malformed challenge key.' }, 400);
@@ -455,51 +805,54 @@ export function createResultsHandler({
           return reply({ error: 'unavailable', message: 'This challenge is no longer active.' }, 409);
         }
 
-        // Idempotent replay check: same idempotencyKey + identical payload returns 200
+        // Idempotent replay check
         if (decoded.answers !== null) {
           if (
             cleanIdem &&
-            decoded.submitIdempotencyKey === cleanIdem &&
-            decoded.requestDigest === reqDigest
+            decoded.submitIdempotencyKey &&
+            safeEqualHex(sha256Hex(cleanIdem), sha256Hex(decoded.submitIdempotencyKey))
           ) {
-            return reply({
-              ok: true,
-              submitted: true,
-              idempotentReplay: true,
-              quizId: decoded.quizId,
-              quizVersion: decoded.quizVersion,
-              submittedAt: decoded.submittedAt,
-              expiresAt: decoded.expiresAt,
-            });
+            if (decoded.requestDigest && safeEqualHex(reqDigest, decoded.requestDigest)) {
+              return reply({
+                ok: true,
+                submitted: true,
+                idempotentReplay: true,
+                quizId: decoded.quizId,
+                quizVersion: decoded.quizVersion,
+                submittedAt: decoded.submittedAt,
+                expiresAt: decoded.expiresAt,
+              });
+            }
+            return reply(
+              { error: 'idempotency_conflict', message: 'Different payload used with the same retry key.' },
+              409,
+            );
           }
           return reply(
-            { error: 'already_submitted', message: 'A response has already been submitted for this challenge.' },
+            { error: 'already_submitted', message: 'This challenge has already been completed.' },
             409,
           );
         }
 
-        // Record-specific replay dispatch (prevents cross-quiz misinterpretation!)
+        // Replay strictly against the stored record's quizId & quizVersion
         let targetQuizId = decoded.quizId;
         let targetQuizVersion = decoded.quizVersion;
-        let replayed = replayByVersion(targetQuizId, targetQuizVersion, answers);
+        let outcome = replayByVersion(targetQuizId, targetQuizVersion, answers);
 
-        if (!replayed.valid) {
-          const upgrade = getAllowedSubmissionUpgrade(targetQuizId, targetQuizVersion);
+        if (!outcome.valid) {
+          const upgrade = getAllowedSubmissionUpgrade(decoded.quizId, decoded.quizVersion);
           if (upgrade) {
-            const upgradedCheck = replayByVersion(upgrade.quizId, upgrade.quizVersion, answers);
-            if (upgradedCheck.valid) {
+            const upgradedOutcome = replayByVersion(upgrade.quizId, upgrade.quizVersion, answers);
+            if (upgradedOutcome.valid) {
               targetQuizId = upgrade.quizId;
               targetQuizVersion = upgrade.quizVersion;
-              replayed = upgradedCheck;
+              outcome = upgradedOutcome;
             }
           }
         }
 
-        if (!replayed.valid) {
-          return reply(
-            { error: replayed.code.toLowerCase(), message: replayed.message },
-            400,
-          );
+        if (!outcome.valid) {
+          return reply({ error: outcome.code.toLowerCase(), message: outcome.message }, 400);
         }
 
         const newWithdrawalToken = randomBytes(32).toString('hex');
@@ -517,15 +870,10 @@ export function createResultsHandler({
 
         const write = await db.setJSON(key, updated, { onlyIfMatch: item.etag });
         if (!write || !write.modified) {
-          // Re-check latest state: revoke/delete wins; identical idempotencyKey succeeds; conflicting loses with 409
           const latest = await db.getWithMetadata(key, { type: 'json' });
-          if (!latest?.data) {
-            return reply({ error: 'not_found', message: 'This challenge was removed.' }, 404);
-          }
-          const latestDec = decodeStoredRecord(latest.data, { now });
+          const latestDec = latest?.data ? decodeStoredRecord(latest.data, { now }) : null;
           if (
-            latestDec.valid &&
-            latestDec.status === 'submitted' &&
+            latestDec?.valid &&
             cleanIdem &&
             latestDec.submitIdempotencyKey === cleanIdem &&
             latestDec.requestDigest === reqDigest
@@ -546,7 +894,6 @@ export function createResultsHandler({
           );
         }
 
-        // Strict player-only response allowlist (no host metadata, no budget, no gift clues)
         return reply({
           ok: true,
           submitted: true,
@@ -558,7 +905,7 @@ export function createResultsHandler({
         });
       }
 
-      // --- 5. PLAYER WITHDRAWAL (verifies receipt secret digest, removes answers & clues immediately) ---
+      // --- 5. PLAYER WITHDRAWAL ---
       if (action === 'withdraw') {
         if (!isValidToken(key) || !isValidToken(withdrawalToken)) {
           return reply({ error: 'invalid_withdrawal', message: 'Invalid withdrawal receipt.' }, 400);
@@ -584,14 +931,83 @@ export function createResultsHandler({
         return reply({ ok: true, withdrawn: true, withdrawnAt: withdrawn.withdrawnAt });
       }
 
-      // --- HOST ACTIONS (Session cookie + CSRF OR Legacy #H secret proof) ---
-      const hostSession = await loadHostSession(db, req, nowMs);
+      // --- AUTHENTICATED HOST ACTIONS (Email account session + CSRF OR Legacy #H read/revoke/delete) ---
+      const hostSession = await loadAuthenticatedSession(db, req, nowMs);
       const csrfHeader = req.headers?.get?.('x-csrf-token') || '';
       const hasValidCsrf = Boolean(hostSession && safeEqualHex(csrfHeader, hostSession.data.csrfToken));
       const hasLegacyKey = isValidToken(key);
 
-      // --- 6. CREATE INVITATION ---
+      // --- AUTH 3: LOGOUT (current device or all devices) ---
+      if (action === 'auth_logout') {
+        if (hostSession) {
+          if (!hasValidCsrf) {
+            return reply({ error: 'csrf_invalid', message: 'Invalid or missing CSRF token.' }, 403);
+          }
+          await db.delete(`sess:${hostSession.digest}`);
+          if (body.allDevices === true) {
+            const bumped = {
+              ...hostSession.account.data,
+              sessionVersion: (hostSession.account.data.sessionVersion || 1) + 1,
+            };
+            await db.setJSON(hostSession.account.key, bumped);
+          }
+        }
+        return reply(
+          { ok: true, authenticated: false },
+          200,
+          { 'Set-Cookie': buildClearSessionCookie({ secure: isHttpsRequest(req) }) },
+        );
+      }
+
+      // --- AUTH 4: DELETE ACCOUNT & ALL ASSOCIATED LINKS ---
+      if (action === 'auth_delete_account') {
+        if (!hostSession) {
+          return reply({ error: 'auth_required', message: 'Sign in with your email first.' }, 401);
+        }
+        if (!hasValidCsrf) {
+          return reply({ error: 'csrf_invalid', message: 'Invalid or missing CSRF token.' }, 403);
+        }
+        const confirmEmail = normalizeEmail(body.confirmEmail);
+        if (!confirmEmail || confirmEmail !== hostSession.account.data.email) {
+          return reply(
+            { error: 'confirm_email_mismatch', message: 'Type your exact account email to confirm deletion.' },
+            400,
+          );
+        }
+
+        const ownedIds = Array.isArray(hostSession.account.data.invitationIds)
+          ? hostSession.account.data.invitationIds
+          : [];
+        for (const id of ownedIds) {
+          const rec = await db.getWithMetadata(id, { type: 'json' });
+          if (rec?.data && (!rec.data.ownerId || rec.data.ownerId === hostSession.account.data.accountId)) {
+            await db.delete(id);
+          }
+        }
+
+        await db.delete(hostSession.account.key);
+        await db.delete(`otp:${hostSession.account.data.emailHash}`);
+        await db.delete(`sess:${hostSession.digest}`);
+
+        return reply(
+          { ok: true, accountDeleted: true, deletedLinksCount: ownedIds.length },
+          200,
+          { 'Set-Cookie': buildClearSessionCookie({ secure: isHttpsRequest(req) }) },
+        );
+      }
+
+      // --- 6. CREATE INVITATION (REQUIRES EMAIL LOGIN + MAX 3 ACTIVE LINKS CAP) ---
       if (action === 'create') {
+        if (!hostSession) {
+          return reply(
+            { error: 'auth_required', message: 'Sign in with your email to create a quiz link.' },
+            401,
+          );
+        }
+        if (!hasValidCsrf) {
+          return reply({ error: 'csrf_invalid', message: 'Invalid or missing CSRF token.' }, 403);
+        }
+
         const requestedQuizId = typeof quizId === 'string' ? quizId : ACTIVE_QUIZ_ID;
         const requestedQuizVersion =
           Number.isInteger(quizVersion) ? quizVersion : ACTIVE_QUIZ_VERSION;
@@ -603,24 +1019,7 @@ export function createResultsHandler({
           );
         }
 
-        // Legacy create mode (key = H provided directly) vs Session create mode
-        const usingSessionOnly = !hasLegacyKey;
-        let activeSession = hostSession;
-        let setCookieHeader = null;
-
-        if (usingSessionOnly) {
-          if (activeSession && !hasValidCsrf) {
-            return reply({ error: 'csrf_invalid', message: 'Invalid or missing CSRF token.' }, 403);
-          }
-          if (!activeSession) {
-            const createdSess = await createHostSession(db, now);
-            activeSession = { digest: createdSess.digest, data: createdSess.data };
-            setCookieHeader = buildSessionCookie(createdSess.rawToken, { secure: isHttpsRequest(req) });
-          }
-        }
-
-        const rlKey = activeSession ? `create:${activeSession.data.ownerId}` : `create:${clientIpHash}`;
-        const rl = await checkRateLimit(db, rlKey, rateLimits?.create, nowMs);
+        const rl = await checkRateLimit(db, `create:${hostSession.data.ownerId}`, rateLimits?.create, nowMs);
         if (!rl.allowed) {
           return reply(
             { error: 'rate_limited', message: 'Too many links created recently. Please wait a bit.' },
@@ -629,28 +1028,43 @@ export function createResultsHandler({
           );
         }
 
-        // Idempotent create deduplication (prevents double-tap creating 2 invitations!)
         const cleanIdem =
           typeof idempotencyKey === 'string' && idempotencyKey.length >= 8 && idempotencyKey.length <= 128
             ? idempotencyKey
             : null;
-        if (cleanIdem && activeSession) {
-          const idemKey = `idem:create:${activeSession.data.ownerId}:${sha256Hex(cleanIdem).slice(0, 24)}`;
+        if (cleanIdem) {
+          const idemKey = `idem:create:${hostSession.data.ownerId}:${sha256Hex(cleanIdem).slice(0, 24)}`;
           const prev = await db.getWithMetadata(idemKey, { type: 'json' });
           if (prev?.data) {
-            return reply(prev.data, 200, setCookieHeader ? { 'Set-Cookie': setCookieHeader } : {});
+            return reply(prev.data, 200);
           }
         }
 
+        // Authoritative server-side enforcement of max 3 active links per account
+        const { activeCount } = await inspectAccountLinks(db, hostSession.account, now);
+        if (activeCount >= maxActiveLinks) {
+          return reply(
+            {
+              error: 'link_limit_reached',
+              message: `You can have at most ${maxActiveLinks} active links at a time. Revoke or delete an existing link to create a new one.`,
+              activeLinkCount: activeCount,
+              maxActiveLinks,
+            },
+            403,
+          );
+        }
+
         const playerToken = hasLegacyKey ? sha256Hex(key) : randomBytes(32).toString('hex');
-        const invId = playerToken; // Storage key for the invitation document is playerToken
+        const invId = playerToken;
+        const initialMeta = sanitizeHostMeta(body.hostMeta || {});
 
         const record = createChallengeRecord({
           quizId: requestedQuizId,
           quizVersion: requestedQuizVersion,
-          ownerId: activeSession ? activeSession.data.ownerId : null,
+          ownerId: hostSession.data.ownerId,
           invitationId: invId,
           idempotencyKey: cleanIdem,
+          hostMeta: initialMeta,
           now,
         });
 
@@ -659,9 +1073,7 @@ export function createResultsHandler({
           return reply({ error: 'already_exists', message: 'Challenge already exists.' }, 409);
         }
 
-        if (activeSession) {
-          await appendInvitationToSession(db, activeSession, invId);
-        }
+        await appendInvitationToAccount(db, hostSession.account, invId);
 
         const responsePayload = {
           ok: true,
@@ -672,25 +1084,24 @@ export function createResultsHandler({
           quizVersion: record.quizVersion,
           createdAt: record.createdAt,
           expiresAt: record.expiresAt,
-          csrfToken: activeSession ? activeSession.data.csrfToken : null,
+          hostMeta: record.hostMeta,
+          activeLinkCount: activeCount + 1,
+          maxActiveLinks,
+          csrfToken: hostSession.data.csrfToken,
         };
 
-        if (cleanIdem && activeSession) {
-          const idemKey = `idem:create:${activeSession.data.ownerId}:${sha256Hex(cleanIdem).slice(0, 24)}`;
+        if (cleanIdem) {
+          const idemKey = `idem:create:${hostSession.data.ownerId}:${sha256Hex(cleanIdem).slice(0, 24)}`;
           await db.setJSON(idemKey, responsePayload);
         }
 
-        return reply(
-          responsePayload,
-          200,
-          setCookieHeader ? { 'Set-Cookie': setCookieHeader } : {},
-        );
+        return reply(responsePayload, 200);
       }
 
-      // --- 7. CLAIM LEGACY #H INVITATION INTO HOST SESSION (requires proof of H + CSRF) ---
+      // --- 7. CLAIM LEGACY #H INVITATION INTO EMAIL ACCOUNT ---
       if (action === 'claim') {
         if (!hostSession || !hasValidCsrf) {
-          return reply({ error: 'unauthorized', message: 'Valid host session and CSRF token required.' }, 403);
+          return reply({ error: 'unauthorized', message: 'Sign in with your email and include CSRF token to claim.' }, 403);
         }
         if (!hasLegacyKey) {
           return reply({ error: 'invalid_key', message: 'Original host link secret is required to claim.' }, 400);
@@ -703,20 +1114,42 @@ export function createResultsHandler({
         if (item.data.ownerId && item.data.ownerId !== hostSession.data.ownerId) {
           return reply({ error: 'not_found', message: 'Challenge not found.' }, 404);
         }
+
+        const decodedTarget = decodeStoredRecord(item.data, { now });
+        const { activeCount } = await inspectAccountLinks(db, hostSession.account, now);
+        const alreadyOwned = (hostSession.account.data.invitationIds || []).includes(targetId);
+        if (!alreadyOwned && isInvitationActive(decodedTarget) && activeCount >= maxActiveLinks) {
+          return reply(
+            {
+              error: 'link_limit_reached',
+              message: `You already have ${maxActiveLinks} active links. Revoke or delete one before claiming another.`,
+              activeLinkCount: activeCount,
+              maxActiveLinks,
+            },
+            403,
+          );
+        }
+
         const claimed = {
           ...item.data,
           ownerId: hostSession.data.ownerId,
           invitationId: targetId,
         };
         await db.setJSON(targetId, claimed, { onlyIfMatch: item.etag });
-        await appendInvitationToSession(db, hostSession, targetId);
-        return reply({ ok: true, claimed: true, invitationId: targetId });
+        await appendInvitationToAccount(db, hostSession.account, targetId);
+        return reply({
+          ok: true,
+          claimed: true,
+          invitationId: targetId,
+          activeLinkCount: alreadyOwned ? activeCount : activeCount + (isInvitationActive(decodedTarget) ? 1 : 0),
+          maxActiveLinks,
+        });
       }
 
-      // --- 8. LIST HOST INVITATIONS (compact status & expiry only, capped batch, owner-checked) ---
+      // --- 8. LIST ACCOUNT INVITATIONS (cross-device sync, capped batch, owner-checked) ---
       if (action === 'list') {
         if (!hostSession) {
-          return reply({ ok: true, items: [] });
+          return reply({ ok: true, authenticated: false, items: [], activeLinkCount: 0, maxActiveLinks });
         }
         const rl = await checkRateLimit(db, `list:${hostSession.data.ownerId}`, rateLimits?.list, nowMs);
         if (!rl.allowed) {
@@ -727,42 +1160,17 @@ export function createResultsHandler({
           );
         }
 
-        const ownedIds = Array.isArray(hostSession.data.invitationIds)
-          ? hostSession.data.invitationIds
-          : [];
-        const requestedIds = Array.isArray(body.invitationIds)
-          ? body.invitationIds.filter((id) => isValidInvitationId(id) && ownedIds.includes(id))
-          : ownedIds;
-        const pageIds = requestedIds.slice(0, LIST_BATCH_CAP);
-
-        const items = [];
-        for (const id of pageIds) {
-          const item = await db.getWithMetadata(id, { type: 'json' });
-          if (!item?.data) {
-            items.push({ invitationId: id, status: 'deleted' });
-            continue;
-          }
-          if (item.data.ownerId && item.data.ownerId !== hostSession.data.ownerId) {
-            continue;
-          }
-          const decoded = decodeStoredRecord(item.data, { now });
-          if (!decoded.valid) continue;
-          items.push({
-            invitationId: id,
-            quizId: decoded.quizId,
-            quizVersion: decoded.quizVersion,
-            status: decoded.status,
-            hasAnswers: decoded.status === 'submitted',
-            createdAt: decoded.createdAt,
-            expiresAt: decoded.expiresAt,
-            verdict: decoded.outcome?.verdict || null,
-          });
-        }
-
-        return reply({ ok: true, items });
+        const { activeCount, items } = await inspectAccountLinks(db, hostSession.account, now);
+        return reply({
+          ok: true,
+          authenticated: true,
+          items,
+          activeLinkCount: activeCount,
+          maxActiveLinks,
+        });
       }
 
-      // --- Resolve target record ID & verify host ownership for read / revoke / delete ---
+      // --- Resolve target record ID & verify ownership for read / update_meta / revoke / delete ---
       let targetId = null;
       let authorizedByLegacyKey = false;
 
@@ -771,11 +1179,17 @@ export function createResultsHandler({
         authorizedByLegacyKey = true;
       } else if (isValidInvitationId(invitationId) && hostSession) {
         targetId = invitationId;
+      } else if (!hostSession) {
+        return reply({ error: 'auth_required', message: 'Sign in with your email to access this report.' }, 401);
       } else {
-        return reply({ error: 'invalid_key', message: 'Malformed challenge key or missing session.' }, 400);
+        return reply({ error: 'invalid_key', message: 'Malformed challenge key or invitation ID.' }, 400);
       }
 
-      if ((action === 'revoke' || action === 'delete') && !authorizedByLegacyKey && !hasValidCsrf) {
+      if (
+        (action === 'revoke' || action === 'delete' || action === 'update_meta') &&
+        !authorizedByLegacyKey &&
+        !hasValidCsrf
+      ) {
         return reply({ error: 'csrf_invalid', message: 'Invalid or missing CSRF token.' }, 403);
       }
 
@@ -791,19 +1205,32 @@ export function createResultsHandler({
         }
       }
 
+      if (action === 'update_meta') {
+        if (!hostSession && !authorizedByLegacyKey) {
+          return reply({ error: 'auth_required', message: 'Sign in to update link details.' }, 401);
+        }
+        const rlBucket = hostSession ? `meta:${hostSession.data.ownerId}` : `meta:${clientIpHash}`;
+        const rl = await checkRateLimit(db, rlBucket, rateLimits?.update_meta, nowMs);
+        if (!rl.allowed) {
+          return reply(
+            { error: 'rate_limited', message: 'Too many updates. Please wait a moment.' },
+            429,
+            { 'Retry-After': String(rl.retryAfterSec) },
+          );
+        }
+      }
+
       const item = await db.getWithMetadata(targetId, { type: 'json' });
       const rawData = item?.data;
       if (!rawData) {
         return reply({ error: 'not_found', message: 'Challenge not found or deleted.' }, 404);
       }
 
-      // Strict ownership check when using session cookie (unrelated hosts get uniform 404!)
+      // Strict ownership check when using account session cookie (unrelated accounts get uniform 404!)
       if (!authorizedByLegacyKey) {
         if (!hostSession || !rawData.ownerId || rawData.ownerId !== hostSession.data.ownerId) {
           return reply({ error: 'not_found', message: 'Challenge not found or deleted.' }, 404);
         }
-      } else if (rawData.ownerId && hostSession && rawData.ownerId !== hostSession.data.ownerId) {
-        // Legacy key still proves possession of H unless explicitly locked; keep legacy H working.
       }
 
       // --- 9. HOST READ ---
@@ -814,6 +1241,7 @@ export function createResultsHandler({
         }
         return reply({
           invitationId: targetId,
+          playerToken: targetId,
           schemaVersion: decoded.schemaVersion,
           isLegacy: decoded.isLegacy,
           quizId: decoded.quizId,
@@ -826,24 +1254,58 @@ export function createResultsHandler({
           status: decoded.status,
           answers: decoded.answers,
           outcome: decoded.outcome,
+          hostMeta: decoded.hostMeta || null,
           legacyWarning: decoded.legacyWarning || null,
         });
       }
 
-      // --- 10. HOST REVOKE ---
+      // --- 10. HOST UPDATE CROSS-DEVICE METADATA ---
+      if (action === 'update_meta') {
+        const mergedMeta = sanitizeHostMeta(body.hostMeta || {}, rawData.hostMeta || {});
+        const updatedRecord = { ...rawData, hostMeta: mergedMeta };
+        await db.setJSON(targetId, updatedRecord);
+        return reply({
+          ok: true,
+          invitationId: targetId,
+          hostMeta: mergedMeta,
+        });
+      }
+
+      // --- 11. HOST REVOKE (frees an active link slot!) ---
       if (action === 'revoke') {
         const revoked = buildRevokedRecord(rawData, { now });
         await db.setJSON(targetId, revoked);
-        return reply({ ok: true, revoked: true, invitationId: targetId, revokedAt: revoked.revokedAt });
+        let activeLinkCount = null;
+        if (hostSession) {
+          const stats = await inspectAccountLinks(db, hostSession.account, now);
+          activeLinkCount = stats.activeCount;
+        }
+        return reply({
+          ok: true,
+          revoked: true,
+          invitationId: targetId,
+          revokedAt: revoked.revokedAt,
+          activeLinkCount,
+          maxActiveLinks,
+        });
       }
 
-      // --- 11. HOST DELETE ---
+      // --- 12. HOST DELETE (frees an active link slot!) ---
       if (action === 'delete') {
         await db.delete(targetId);
+        let activeLinkCount = null;
         if (hostSession) {
-          await removeInvitationFromSession(db, hostSession, targetId);
+          await removeInvitationFromAccount(db, hostSession.account, targetId);
+          const stats = await inspectAccountLinks(db, hostSession.account, now);
+          activeLinkCount = stats.activeCount;
         }
-        return reply({ ok: true, deleted: true, invitationId: targetId });
+        return reply({
+          ok: true,
+          deleted: true,
+          invitationId: targetId,
+          activeLinkCount,
+          maxActiveLinks,
+        });
       }
 
       return reply({ error: 'invalid_action', message: 'Unsupported action.' }, 400);

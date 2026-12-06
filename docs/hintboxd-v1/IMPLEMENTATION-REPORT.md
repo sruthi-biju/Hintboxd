@@ -15,13 +15,14 @@
 | **03 · Trust, Access & Limits** | `f9a4157` | Upgraded `src/lib/record-codec.js` to schema v3 (`expiresAt` = 30 days, `status`, `ownerId`, `invitationId`, `submitIdempotencyKey`, `requestDigest`, `withdrawalDigest`; non-mutating legacy v1/v2 decode). Hardened `netlify/functions/results.mjs` with true 16 KiB stream byte cap even without `Content-Length`, `HttpOnly; Secure; SameSite=Lax` guest host session cookie (`hb_host_session`) + CSRF header + Origin allowlist, strict public allowlist `resolve`, idempotent `create`/`send`, timing-safe player `withdraw`, `revoke`, capped `list` (max 20), `claim` for legacy `#H` links, privacy-safe no-op `start`, `ageEligible=false` server guard (`403`), and shared Blobs rate limiting returning `429` + `Retry-After`. Updated `src/lib/host-storage.js` (stops storing new long-lived host read secrets in `localStorage`) and `netlify.toml` (CSP-Report-Only, cache rules). |
 | **01 · Giver Flow & QuizPop!** | `00f21ab` | Rebuilt `src/quizpop/QuizPopApp.jsx` & `play.html` into an independent QuizPop! experience: cleans `#P` from address bar into `sessionStorage`, checks availability via `resolve`, renders QuizPop-only unavailable/expired/used states (never redirects to host), removes all pre-consent pings and `qp_sync_event`, adds upfront sharing notice + `Sharing details` modal + 18+/local-only radio option, shows full verdict immediately locally, adds equal-prominence `Share choices` / `Keep private`, `Review answers`, `Withdraw shared choices`, offline retry with stable `idempotencyKey`, allowlisted PNG scorecard export, and standalone replay. Rebuilt `src/hintboxd/HostApp.jsx`, `GiftHero.jsx`, `CreateLinkModal.jsx`, `PreviewModal.jsx`, and new `ShortlistReport.jsx`: unified `"Find a gift"` CTA, single preselected active cover on Discover, local interactive quiz preview, INR budget chips, mobile-first 1-strongest-idea shortlist + 2 alternatives + single-slot `Replace` + `I'll pick this` + Undo + collapsed `Why these?`, `Revoke & replace link`, separate `Forget on this device` vs `Delete report everywhere`, and **zero `setInterval` polling**. |
 | **04 · Capacity & Artwork** | `a9a272f` | Built `scripts/optimize-images.mjs` (generating 320/640/960w AVIF + WebP + compact progressive JPEG fallbacks for all 59 images into `public/optimized/`), split `src/lib/quiz-art-manifest.js` (zero poster/gift strings) from `src/lib/poster-manifest.js`, added `src/components/ResponsiveImage.jsx` across all Hintboxd and QuizPop image surfaces with explicit dimensions, `srcSet`, `sizes`, `loading="lazy"`, and `fetchPriority="high"` strictly on active cover/question. Prefetches at most 1 round ahead using 320w WebP. Added `scripts/load-test.mjs` (local disposable-store burst harness) and `scripts/k6-staging.js` (staging k6 profile). |
+| **Email Auth, 3-Link Cap & Policies** | (latest commit on `feat/hintboxd-v1-1`) | Added passwordless 6-digit email OTP login (`auth_request`, `auth_verify`, `auth_logout`, `auth_delete_account`) backed by Netlify Blobs + Resend REST API (with localhost-only dev preview and fail-closed `503` on live hosts without `RESEND_API_KEY`). Enforced mandatory email login for link creation, authoritative **max 3 active links** cap (freed on revoke/delete/withdraw/expiry), cross-device `hostMeta` sync (`update_meta` + `list`), **Sign out all devices** (`sessionVersion` bump), **Delete my account & all links**, and built-in **Privacy Policy, Terms of Service, Security Practices, and Cookie Notice** (`src/hintboxd/PoliciesView.jsx`). QuizPop! remains 100% login-free and isolated for recipients. |
 
 ---
 
 ## 2. Measured Verification Actuals
 
 ### Automated Tests (`npm test`)
-- **41 / 41 passing** (0 failures, ~347 ms runtime) across:
+- **43 / 43 passing** (0 failures, ~334 ms runtime) across:
   - `test/broke-club-v1.test.js` (frozen v1 SHA-256 snapshot & regression baselines)
   - `test/broke-club-v2.test.js` (15Q USD edition & local artwork checks)
   - `test/gift-engine.test.js` (all `02-Gift-engine.md` test cases + INR catalogue validation + `host_observation` adapter)
@@ -76,8 +77,9 @@ The following items cannot be verified purely in local offline tests and **must 
 | Credential / Env Var | Required Now? | Purpose |
 |---|---|---|
 | Netlify Site Link + Blobs (`rounds` store) | Required for staging/prod deploy | Standard Netlify site deployment (free/existing tier). No custom API keys needed when running inside Netlify Functions. |
+| `RESEND_API_KEY` | **Required for live email OTP login** | Free Resend API key (3,000 emails/month free tier) used by `netlify/functions/results.mjs` to deliver 6-digit one-time login codes. Localhost development uses an automatic local preview code; live deployments fail closed with `503` until set. |
+| `AUTH_EMAIL_FROM` | Recommended for live deploy | Verified sender address in Resend (e.g. `Hintboxd <login@yourdomain.com>`). Defaults to `Hintboxd <onboarding@resend.dev>` for initial testing. |
 | `STAGING_BASE_URL` | Required for `k6` staging test only | Passed to `k6 run scripts/k6-staging.js` to target an isolated staging deployment. |
-| `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | **Optional (future)** | Only needed if/when enabling optional cross-device sign-in with an approved managed OIDC provider. |
 
 ---
 

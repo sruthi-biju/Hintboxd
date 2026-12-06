@@ -3,7 +3,7 @@
 Find the right gift without asking.
 
 Hintboxd pairs two intentionally **completely separate visual worlds** so the surprise never leaks:
-1. **Hintboxd (`/` and `/host/`):** A warm dark editorial gifting atelier where a giver clicks **Find a gift**, picks an optional INR budget and local nickname, creates a one-time quiz link, and later opens a mobile-first shortlist (1 strongest gift idea + up to 2 compact alternatives, INR price bands, single-slot **Replace**, **I'll pick this** + Undo, and a collapsed **Why these?** evidence drawer).
+1. **Hintboxd (`/` and `/host/`):** A warm dark editorial gifting atelier where gift-givers sign in with a passwordless 6-digit email code, create up to **3 active quiz links** at a time, sync all links and gift shortlists across any device, and review a mobile-first shortlist (1 strongest gift idea + up to 2 compact alternatives, INR price bands, single-slot **Replace**, **I'll pick this** + Undo, and a collapsed **Why these?** evidence drawer). Includes built-in **Privacy Policy, Terms of Service, Security Practices, and Cookie Notice** plus **Sign out all devices** and **Delete my account & all links**.
 2. **QuizPop! (`/play.html` and `/play.html#<P>`):** A completely separate, bright, playful visual quiz experience (`Broke Club` — *$10M visual challenge*) with **zero Hintboxd branding, zero gift copy, and zero host code in its built bundle**. Players always see their complete personality result locally first, with equal-prominence **Share choices** vs **Keep private**, truthful upfront sharing disclosure, and post-share **Withdraw shared choices**.
 
 ## Routes
@@ -18,7 +18,7 @@ Hintboxd pairs two intentionally **completely separate visual worlds** so the su
 ## Project Structure
 
 - `index.html`, `host/index.html`, `play.html` — Three isolated Vite multi-page React entry points
-- `src/hintboxd/` — Hintboxd React components (`HostApp`, `GiftHero`, `CreateLinkModal`, `PreviewModal`, `ShortlistReport`, `ClueArcShowcase`, `HowItWorksTutorial`, `ScrollBackdrop`, `HintboxdFooter`, `PosterCarousel3D`)
+- `src/hintboxd/` — Hintboxd React components (`HostApp`, `GiftHero`, `CreateLinkModal`, `PreviewModal`, `ShortlistReport`, `LoginModal`, `AccountModal`, `PoliciesView`, `ClueArcShowcase`, `HowItWorksTutorial`, `ScrollBackdrop`, `HintboxdFooter`, `PosterCarousel3D`)
 - `src/quizpop/` — Standalone QuizPop! components (`QuizPopApp`, `AnimatedCashCounter`, `ConfettiBurst`)
 - `src/components/ResponsiveImage.jsx` — `<picture>` wrapper for responsive AVIF/WebP/JPEG fallback rendering
 - `src/lib/` — Pure core modules:
@@ -31,7 +31,7 @@ Hintboxd pairs two intentionally **completely separate visual worlds** so the su
 - `public/posters/`, `public/quiz-art/`, `public/optimized/` — Source JPEGs + generated 320/640/960w AVIF/WebP and progressive JPEG fallbacks
 - `netlify/functions/results.mjs` — Hardened serverless API handler
 - `scripts/` — `optimize-images.mjs`, `load-test.mjs` (local disposable-store burst harness), `k6-staging.js` (staging burst test)
-- `test/` — Automated Node test suite (41 tests)
+- `test/` — Automated Node test suite (43 tests)
 - `docs/hintboxd-v1/` — V1.1 handoffs, `baseline.md`, and `IMPLEMENTATION-REPORT.md`
 
 ## Local Setup & Verification
@@ -58,7 +58,13 @@ For full local testing including Netlify Functions and local Blobs emulation:
 npm run dev:netlify
 ```
 
-## Staging Deployment & Capacity Testing
+## Staging Deployment & Email Login Setup
+
+To enable real email delivery for 6-digit login codes on Netlify staging/production, set:
+- `RESEND_API_KEY` — API key from Resend (free tier includes 3,000 emails/month)
+- `AUTH_EMAIL_FROM` — optional verified sender address (e.g., `Hintboxd <login@yourdomain.com>`)
+
+On `localhost` without `RESEND_API_KEY`, the login modal automatically displays a local dev preview code so you can test the full sign-in flow offline. Live deployments without `RESEND_API_KEY` fail closed (`503`) and never leak codes.
 
 See [docs/hintboxd-v1/IMPLEMENTATION-REPORT.md](docs/hintboxd-v1/IMPLEMENTATION-REPORT.md) for full staging deployment, `k6` burst testing (`scripts/k6-staging.js`), credit-monitoring thresholds, and rollback instructions.
 

@@ -8,10 +8,22 @@ test('Hintboxd V1.1 giver flow communicates Find a gift, shortlist controls, and
   const hero = fs.readFileSync('src/hintboxd/GiftHero.jsx', 'utf8');
   const hostApp = fs.readFileSync('src/hintboxd/HostApp.jsx', 'utf8');
   const shortlist = fs.readFileSync('src/hintboxd/ShortlistReport.jsx', 'utf8');
+  const loginModal = fs.readFileSync('src/hintboxd/LoginModal.jsx', 'utf8');
+  const accountModal = fs.readFileSync('src/hintboxd/AccountModal.jsx', 'utf8');
+  const policies = fs.readFileSync('src/hintboxd/PoliciesView.jsx', 'utf8');
 
   assert.match(homeHtml, /Gift Discovery/i);
   assert.match(hero, /Send a quick quiz\. Get up to three ideas from the choices they share/i);
   assert.match(hero, /Find a gift/);
+  assert.match(loginModal, /Send 6-digit login code/);
+  assert.match(loginModal, /Privacy Policy/);
+  assert.match(loginModal, /Terms of Service/);
+  assert.match(accountModal, /Sign out all devices/);
+  assert.match(accountModal, /Delete my account & all links/);
+  assert.match(policies, /Privacy Policy/);
+  assert.match(policies, /Terms of Service/);
+  assert.match(policies, /Security Practices/);
+  assert.match(policies, /Cookie (&amp;|&) Browser Storage Notice/);
   assert.match(hostApp, /Share quiz/);
   assert.match(hostApp, /Copy link/);
   assert.match(hostApp, /Forget on this device/);
@@ -93,6 +105,9 @@ test('global platform has no Malayalam words, no sibling references, and host en
     'src/hintboxd/ClueArcShowcase.jsx',
     'src/hintboxd/HintboxdFooter.jsx',
     'src/hintboxd/PreviewModal.jsx',
+    'src/hintboxd/LoginModal.jsx',
+    'src/hintboxd/AccountModal.jsx',
+    'src/hintboxd/PoliciesView.jsx',
     'src/lib/challenges-catalog.js',
     'src/lib/broke-club-v1.js',
     'src/lib/broke-club-v2.js',

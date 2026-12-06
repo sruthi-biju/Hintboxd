@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
-import { createHash, randomBytes } from 'node:crypto';
 import { createResultsHandler } from '../netlify/functions/results.mjs';
 
 const MIME = {
@@ -14,6 +13,8 @@ const MIME = {
   '.json': 'application/json; charset=utf-8',
   '.jpg': 'image/jpeg',
   '.png': 'image/png',
+  '.webp': 'image/webp',
+  '.avif': 'image/avif',
 };
 
 function createTestServer() {
@@ -82,7 +83,7 @@ function createTestServer() {
   return server;
 }
 
-test('HTTP integration: built dist/ routes, poster assets, and end-to-end API flow', async () => {
+test('HTTP integration: built dist/ routes, optimized assets, email OTP login, cross-device sync, and end-to-end API flow', async () => {
   assert.equal(fs.existsSync('dist/index.html'), true, 'Run npm run build before HTTP integration test');
 
   const server = createTestServer();
@@ -96,13 +97,10 @@ test('HTTP integration: built dist/ routes, poster assets, and end-to-end API fl
       ['/play.html', 'text/html'],
       ['/host/', 'text/html'],
       ['/posters/broke-club.jpg', 'image/jpeg'],
-      ['/posters/aura-check.jpg', 'image/jpeg'],
-      ['/posters/survival-mode.jpg', 'image/jpeg'],
-      ['/posters/night-shift.jpg', 'image/jpeg'],
-      ['/posters/main-character.jpg', 'image/jpeg'],
-      ['/posters/gift-atelier-bg.jpg', 'image/jpeg'],
+      ['/optimized/posters/broke-club-320w.avif', 'image/avif'],
+      ['/optimized/posters/broke-club-320w.webp', 'image/webp'],
       ['/quiz-art/verdict-broke.jpg', 'image/jpeg'],
-      ['/quiz-art/music-headphones.jpg', 'image/jpeg'],
+      ['/optimized/quiz-art/music-headphones-320w.webp', 'image/webp'],
     ]) {
       const r = await fetch(`${base}${route}`);
       assert.equal(r.status, 200, `${route} should return 200`);
@@ -110,29 +108,65 @@ test('HTTP integration: built dist/ routes, poster assets, and end-to-end API fl
       await r.arrayBuffer();
     }
 
-    const hostKey = randomBytes(32).toString('hex');
-    const playerKey = createHash('sha256').update(hostKey, 'utf8').digest('hex');
-    const answers = [1, 0, 0, 0, 0, 1]; // v2 negative bankruptcy (-$1.7M)
-
-    const post = (body) =>
+    const post = (body, extraHeaders = {}) =>
       fetch(`${base}/.netlify/functions/results`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...extraHeaders },
         body: JSON.stringify(body),
       });
 
-    assert.equal((await post({ action: 'create', key: hostKey })).status, 200);
-    const pending = await (await post({ action: 'read', key: hostKey })).json();
-    assert.equal(pending.status, 'waiting');
+    // Unauthenticated create must fail with 401
+    assert.equal((await post({ action: 'create' })).status, 401);
 
-    assert.equal((await post({ action: 'send', key: playerKey, answers })).status, 200);
-    const submitted = await (await post({ action: 'read', key: hostKey })).json();
+    // Localhost email OTP login
+    const reqOtp = await post({ action: 'auth_request', email: 'giver@example.com', acceptedPolicies: true });
+    assert.equal(reqOtp.status, 200);
+    const { devCode } = await reqOtp.json();
+    assert.match(devCode, /^\d{6}$/);
+
+    const verRes = await post({
+      action: 'auth_verify',
+      email: 'giver@example.com',
+      code: devCode,
+      acceptedPolicies: true,
+    });
+    assert.equal(verRes.status, 200);
+    const cookie = (verRes.headers.get('set-cookie') || '').split(';')[0];
+    const { csrfToken } = await verRes.json();
+
+    const authHeaders = { Cookie: cookie, 'X-CSRF-Token': csrfToken };
+
+    // Create link with recipient metadata
+    const createRes = await post(
+      { action: 'create', hostMeta: { recipientName: 'Aarav', budgetMaxInr: 2500 } },
+      authHeaders,
+    );
+    assert.equal(createRes.status, 200);
+    const created = await createRes.json();
+    assert.equal(created.activeLinkCount, 1);
+
+    const pending = await (
+      await post({ action: 'read', invitationId: created.invitationId }, authHeaders)
+    ).json();
+    assert.equal(pending.status, 'waiting');
+    assert.equal(pending.hostMeta.recipientName, 'Aarav');
+
+    // Player submits without logging in
+    const answers = [1, 0, 0, 0, 0, 1]; // v2 negative bankruptcy (-$1.7M)
+    assert.equal((await post({ action: 'send', key: created.playerToken, answers })).status, 200);
+
+    const submitted = await (
+      await post({ action: 'read', invitationId: created.invitationId }, authHeaders)
+    ).json();
     assert.equal(submitted.status, 'submitted');
     assert.equal(submitted.outcome.cash, -1_700_000);
     assert.equal(submitted.outcome.verdict, 'Overdraft Main Character');
 
-    assert.equal((await post({ action: 'delete', key: hostKey })).status, 200);
-    assert.equal((await post({ action: 'read', key: hostKey })).status, 404);
+    // Delete frees slot
+    const delRes = await post({ action: 'delete', invitationId: created.invitationId }, authHeaders);
+    assert.equal(delRes.status, 200);
+    assert.equal((await delRes.json()).activeLinkCount, 0);
+    assert.equal((await post({ action: 'read', invitationId: created.invitationId }, authHeaders)).status, 404);
   } finally {
     server.closeAllConnections?.();
     await new Promise((resolve) => server.close(resolve));

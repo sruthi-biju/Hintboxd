@@ -9,11 +9,13 @@ import {
   ExternalLink,
   Gift,
   KeyRound,
+  LogIn,
   Pencil,
   Play,
   RefreshCw,
   Share2,
   ShieldAlert,
+  ShieldCheck,
   Sparkles,
   Trash2,
   User,
@@ -30,7 +32,7 @@ import {
 import { analyzeSubmission } from '../lib/host-analysis.js';
 import { POSTER_MANIFEST } from '../lib/poster-manifest.js';
 import { ResponsiveImage } from '../components/ResponsiveImage.jsx';
-import { decodeStoredRecord, isValidInvitationId, isValidToken } from '../lib/record-codec.js';
+import { MAX_ACTIVE_LINKS, decodeStoredRecord, isValidInvitationId, isValidToken } from '../lib/record-codec.js';
 import {
   copyTextWithFallback,
   derivePlayerToken,
@@ -57,6 +59,9 @@ import { PreviewModal } from './PreviewModal.jsx';
 import { CreateLinkModal } from './CreateLinkModal.jsx';
 import { InsightsNotification } from './InsightsNotification.jsx';
 import { ShortlistReport } from './ShortlistReport.jsx';
+import { LoginModal } from './LoginModal.jsx';
+import { AccountModal } from './AccountModal.jsx';
+import { PoliciesView } from './PoliciesView.jsx';
 
 function formatTime(date) {
   if (!date) return '';
@@ -115,6 +120,18 @@ export function HostApp() {
   const createIdemRef = useRef('');
 
   const [csrfToken, setCsrfToken] = useState('');
+  const [user, setUser] = useState(null);
+  const [authChecked, setAuthChecked] = useState(false);
+  const [activeLinkCount, setActiveLinkCount] = useState(0);
+  const [maxActiveLinks, setMaxActiveLinks] = useState(MAX_ACTIVE_LINKS);
+  const [accountLinks, setAccountLinks] = useState([]);
+  const [loginModalOpen, setLoginModalOpen] = useState(false);
+  const [loginReason, setLoginReason] = useState('');
+  const postLoginActionRef = useRef(null);
+  const [accountModalOpen, setAccountModalOpen] = useState(false);
+  const [activePolicy, setActivePolicy] = useState('privacy');
+  const [accountBanner, setAccountBanner] = useState('');
+
   const [savedLinks, setSavedLinks] = useState(() => getSavedHostLinks());
   const [dismissedNotifs, setDismissedNotifs] = useState(() => getDismissedInsightSecrets());
   const [linkStatuses, setLinkStatuses] = useState({});
@@ -149,24 +166,63 @@ export function HostApp() {
   const [playerFallback, setPlayerFallback] = useState('');
   const [hostFallback, setHostFallback] = useState('');
 
-  // Establish opaque HttpOnly guest host session once on mount
-  const ensureSession = useCallback(async () => {
-    if (csrfToken) return csrfToken;
+  const mapServerItemToLink = useCallback((item) => {
+    const meta = item.hostMeta || {};
+    return {
+      invitationId: item.invitationId,
+      playerToken: item.playerToken || item.invitationId,
+      quizId: item.quizId || DEFAULT_QUIZ_ID,
+      quizVersion: item.quizVersion || 2,
+      createdAt: item.createdAt || null,
+      submittedAt: item.submittedAt || null,
+      expiresAt: item.expiresAt || null,
+      status: item.status || 'waiting',
+      hasAnswers: Boolean(item.hasAnswers || item.status === 'submitted'),
+      verdict: item.verdict || null,
+      revoked: item.status === 'revoked',
+      recipientName: meta.recipientName || '',
+      occasion: meta.occasion || '',
+      budgetMaxInr: meta.budgetMaxInr ?? null,
+      chosenGiftId: meta.chosenGiftId || null,
+      excludedGiftIds: Array.isArray(meta.excludedGiftIds) ? meta.excludedGiftIds : [],
+      excludedReasons: meta.replacementReasons || {},
+      label: meta.recipientName || `Broke Club · ${item.createdAt ? new Date(item.createdAt).toLocaleDateString() : ''}`,
+      serverSynced: true,
+    };
+  }, []);
+
+  // Load authenticated email session on mount (NEVER auto-creates anonymous sessions)
+  const checkSession = useCallback(async () => {
     try {
       const res = await postResults({ action: 'session' });
-      if (res && res.csrfToken) {
-        setCsrfToken(res.csrfToken);
-        return res.csrfToken;
+      if (res && res.authenticated && res.user) {
+        setUser(res.user);
+        setCsrfToken(res.csrfToken || '');
+        setActiveLinkCount(res.activeLinkCount ?? 0);
+        setMaxActiveLinks(res.maxActiveLinks ?? MAX_ACTIVE_LINKS);
+        setAuthChecked(true);
+        return res;
       }
+      setUser(null);
+      setCsrfToken('');
+      setActiveLinkCount(0);
+      setMaxActiveLinks(res?.maxActiveLinks ?? MAX_ACTIVE_LINKS);
+      setAccountLinks([]);
     } catch {
-      // Allow read-only fallback when offline
+      // Allow read-only browsing when offline
+    } finally {
+      setAuthChecked(true);
     }
-    return '';
-  }, [csrfToken]);
+    return null;
+  }, []);
 
   useEffect(() => {
-    ensureSession();
-  }, [ensureSession]);
+    checkSession();
+  }, [checkSession]);
+
+  // Combined cross-device account links + any legacy #H local bookmarks
+  const legacyOnlyLinks = savedLinks.filter((e) => Boolean(e.hostSecret));
+  const visibleLinks = user ? [...accountLinks, ...legacyOnlyLinks] : legacyOnlyLinks;
 
   const refreshResults = useCallback(
     async (targetOverride, { silent = false, signal = undefined } = {}) => {
@@ -187,7 +243,15 @@ export function HostApp() {
         const data = await postResults(payload, { signal });
         if (reqId !== latestReqIdRef.current) return;
         const decoded = data.outcome ? data : decodeStoredRecord(data);
-        setRecord(decoded);
+        const mergedRecord = {
+          ...decoded,
+          hostMeta: data.hostMeta || decoded.hostMeta || null,
+          playerToken: data.playerToken || target.id,
+        };
+        setRecord(mergedRecord);
+        if (target.mode === 'session' && mergedRecord.playerToken) {
+          setPlayerUrl(`${window.location.origin}/play.html#${mergedRecord.playerToken}`);
+        }
         setError(null);
         setLastChecked(new Date());
 
@@ -195,23 +259,30 @@ export function HostApp() {
         setLinkStatuses((prev) => ({
           ...prev,
           [entryKey]: {
-            status: decoded.status || (decoded.answers ? 'submitted' : 'waiting'),
-            hasAnswers: Boolean(decoded.answers),
-            verdict: decoded.outcome?.verdict || null,
-            expiresAt: decoded.expiresAt || null,
+            status: mergedRecord.status || (mergedRecord.answers ? 'submitted' : 'waiting'),
+            hasAnswers: Boolean(mergedRecord.answers),
+            verdict: mergedRecord.outcome?.verdict || null,
+            expiresAt: mergedRecord.expiresAt || null,
           },
         }));
-        if (decoded.answers) {
+        if (mergedRecord.answers) {
           setDismissedNotifs(dismissInsightNotification(entryKey));
         }
       } catch (err) {
         if (err && err.name === 'AbortError') return;
         if (reqId !== latestReqIdRef.current) return;
-        if (err.status === 404) {
+        if (err.status === 401) {
+          setRecord(null);
+          setError({
+            message: 'Sign in with the email address that created this link to view this private report.',
+            authRequired: true,
+            retryable: false,
+          });
+        } else if (err.status === 404) {
           setView('deleted');
           setRecord(null);
           setError({
-            message: 'This invitation was deleted, expired, or belongs to a different browser session.',
+            message: 'This invitation was deleted, expired, or belongs to a different email account.',
             retryable: false,
           });
         } else if (!silent) {
@@ -231,68 +302,78 @@ export function HostApp() {
     [],
   );
 
-  // Deduplicated single refresh for My links (NEVER runs on Discover!)
-  const refreshMyLinksStatuses = useCallback(async (linksList, { force = false } = {}) => {
-    const list = linksList || getSavedHostLinks();
-    if (!list.length) return;
-    const now = Date.now();
-    if (!force && now - lastLinksRefreshRef.current < 15_000) return;
-    lastLinksRefreshRef.current = now;
-    setCheckingAllLinks(true);
+  // Deduplicated single cross-device refresh for My links (NEVER runs on Discover!)
+  const refreshMyLinksStatuses = useCallback(
+    async ({ force = false, isSignedIn = Boolean(user) } = {}) => {
+      const now = Date.now();
+      if (!force && now - lastLinksRefreshRef.current < 15_000) return;
+      lastLinksRefreshRef.current = now;
+      setCheckingAllLinks(true);
 
-    try {
-      const nextMap = {};
+      try {
+        const nextMap = {};
 
-      // 1. Batch-list session-owned invitations in ONE single request (capped at 20)
-      const sessionIds = list
-        .filter((e) => e.invitationId && !e.hostSecret)
-        .map((e) => e.invitationId)
-        .slice(0, 20);
-
-      if (sessionIds.length > 0) {
-        try {
-          const listRes = await postResults({ action: 'list', invitationIds: sessionIds });
-          for (const item of listRes.items || []) {
-            nextMap[item.invitationId] = {
-              status: item.status,
-              hasAnswers: Boolean(item.hasAnswers),
-              verdict: item.verdict || null,
-              expiresAt: item.expiresAt || null,
-            };
-          }
-        } catch {
-          // Leave previous status intact on transient error
-        }
-      }
-
-      // 2. Legacy #H links (capped at 5 to respect rate & read limits)
-      const legacyEntries = list.filter((e) => e.hostSecret).slice(0, 5);
-      await Promise.all(
-        legacyEntries.map(async (entry) => {
+        // 1. Fetch authoritative account links + hostMeta from server in ONE call
+        if (isSignedIn) {
           try {
-            const data = await postResults({ action: 'read', key: entry.hostSecret });
-            const decoded = data.outcome ? data : decodeStoredRecord(data);
-            nextMap[entry.hostSecret] = {
-              status: decoded.status || (decoded.answers ? 'submitted' : 'waiting'),
-              hasAnswers: Boolean(decoded.answers),
-              verdict: decoded.outcome?.verdict || null,
-              expiresAt: decoded.expiresAt || null,
-            };
-          } catch (err) {
-            if (err.status === 404) {
-              nextMap[entry.hostSecret] = { status: 'deleted', hasAnswers: false, verdict: null };
+            const listRes = await postResults({ action: 'list' });
+            if (listRes.authenticated === false) {
+              setUser(null);
+              setAccountLinks([]);
+              setActiveLinkCount(0);
+            } else {
+              const mapped = (listRes.items || []).map(mapServerItemToLink);
+              setAccountLinks(mapped);
+              if (typeof listRes.activeLinkCount === 'number') {
+                setActiveLinkCount(listRes.activeLinkCount);
+              }
+              if (typeof listRes.maxActiveLinks === 'number') {
+                setMaxActiveLinks(listRes.maxActiveLinks);
+              }
+              for (const item of mapped) {
+                nextMap[item.invitationId] = {
+                  status: item.status,
+                  hasAnswers: item.hasAnswers,
+                  verdict: item.verdict,
+                  expiresAt: item.expiresAt,
+                };
+              }
             }
+          } catch {
+            // Leave previous status intact on transient error
           }
-        }),
-      );
+        }
 
-      if (Object.keys(nextMap).length > 0) {
-        setLinkStatuses((prev) => ({ ...prev, ...nextMap }));
+        // 2. Legacy #H links (capped at 5 to respect rate & read limits)
+        const legacyEntries = getSavedHostLinks().filter((e) => e.hostSecret).slice(0, 5);
+        await Promise.all(
+          legacyEntries.map(async (entry) => {
+            try {
+              const data = await postResults({ action: 'read', key: entry.hostSecret });
+              const decoded = data.outcome ? data : decodeStoredRecord(data);
+              nextMap[entry.hostSecret] = {
+                status: decoded.status || (decoded.answers ? 'submitted' : 'waiting'),
+                hasAnswers: Boolean(decoded.answers),
+                verdict: decoded.outcome?.verdict || null,
+                expiresAt: decoded.expiresAt || null,
+              };
+            } catch (err) {
+              if (err.status === 404) {
+                nextMap[entry.hostSecret] = { status: 'deleted', hasAnswers: false, verdict: null };
+              }
+            }
+          }),
+        );
+
+        if (Object.keys(nextMap).length > 0) {
+          setLinkStatuses((prev) => ({ ...prev, ...nextMap }));
+        }
+      } finally {
+        setCheckingAllLinks(false);
       }
-    } finally {
-      setCheckingAllLinks(false);
-    }
-  }, []);
+    },
+    [user, mapServerItemToLink],
+  );
 
   const openTarget = useCallback(
     async (parsed) => {
@@ -392,31 +473,128 @@ export function HostApp() {
 
   // Throttled focus refresh ONLY when viewing My links (never on Discover!)
   useEffect(() => {
-    if (view !== 'studio' || tab !== 'links' || savedLinks.length === 0) return;
-    refreshMyLinksStatuses(savedLinks, { force: true });
+    if (view !== 'studio' || tab !== 'links') return;
+    if (!user && legacyOnlyLinks.length === 0) return;
+    refreshMyLinksStatuses({ force: true, isSignedIn: Boolean(user) });
 
     const onFocus = () => {
       if (document.visibilityState === 'visible') {
-        refreshMyLinksStatuses(savedLinks, { force: false });
+        refreshMyLinksStatuses({ force: false, isSignedIn: Boolean(user) });
       }
     };
     window.addEventListener('focus', onFocus);
     return () => window.removeEventListener('focus', onFocus);
-  }, [view, tab, savedLinks, refreshMyLinksStatuses]);
+  }, [view, tab, user, legacyOnlyLinks.length, refreshMyLinksStatuses]);
+
+  const openLoginModal = (reason = '', postAction = null) => {
+    postLoginActionRef.current = postAction;
+    setLoginReason(reason);
+    setLoginModalOpen(true);
+  };
+
+  const openPolicy = (policyId = 'privacy') => {
+    setLoginModalOpen(false);
+    setAccountModalOpen(false);
+    setCreateModalOpen(false);
+    setActivePolicy(policyId);
+    setTab('policies');
+    setView('studio');
+    setError(null);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
 
   const openCreateModal = () => {
+    if (!user) {
+      openLoginModal(
+        'Sign in with your email to create a quiz link. You can keep up to 3 active links synced across all your devices.',
+        'create',
+      );
+      return;
+    }
     createIdemRef.current = generateIdempotencyKey();
     setCreateError('');
     setCreateModalOpen(true);
   };
 
+  const handleAuthenticated = async (authData) => {
+    setUser(authData.user || null);
+    setCsrfToken(authData.csrfToken || '');
+    setActiveLinkCount(authData.activeLinkCount ?? 0);
+    setMaxActiveLinks(authData.maxActiveLinks ?? MAX_ACTIVE_LINKS);
+    setLoginModalOpen(false);
+    setAccountBanner('');
+
+    const nextAction = postLoginActionRef.current;
+    postLoginActionRef.current = null;
+
+    await refreshMyLinksStatuses({ force: true, isSignedIn: true });
+
+    if (nextAction === 'create') {
+      createIdemRef.current = generateIdempotencyKey();
+      setCreateError('');
+      setCreateModalOpen(true);
+    } else if (nextAction === 'links') {
+      goStudio('links');
+    } else if (nextAction === 'report' && activeTargetRef.current?.mode === 'session') {
+      await refreshResults(activeTargetRef.current);
+    }
+  };
+
+  const handleLogout = async ({ allDevices = false } = {}) => {
+    setBusy(true);
+    try {
+      await postResults({ action: 'auth_logout', allDevices }, { csrfToken });
+    } catch {
+      // Clear local auth state even if network fails
+    } finally {
+      setUser(null);
+      setCsrfToken('');
+      setAccountLinks([]);
+      setActiveLinkCount(0);
+      setAccountModalOpen(false);
+      setAccountBanner(
+        allDevices
+          ? 'Signed out from all devices. Sign in again anytime to access your links.'
+          : 'Signed out cleanly.',
+      );
+      if (view === 'panel' && activeTarget.mode === 'session') {
+        goStudio('discover');
+      }
+      setBusy(false);
+    }
+  };
+
+  const handleDeleteAccount = async (confirmEmail) => {
+    setBusy(true);
+    try {
+      await postResults({ action: 'auth_delete_account', confirmEmail }, { csrfToken });
+      setUser(null);
+      setCsrfToken('');
+      setAccountLinks([]);
+      setActiveLinkCount(0);
+      setAccountModalOpen(false);
+      setAccountBanner('Your account and all associated links were permanently deleted.');
+      goStudio('discover');
+      return true;
+    } catch (err) {
+      setError({ message: err.message || 'Could not delete account right now.', retryable: true });
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const handleCreate = async ({ recipientName = '', occasion = '', budgetMaxInr = null } = {}) => {
     if (busy) return;
+    if (!user) {
+      setCreateModalOpen(false);
+      openLoginModal('Sign in with your email to create a quiz link.', 'create');
+      return;
+    }
     setBusy(true);
     setError(null);
     setCreateError('');
     try {
-      const tokenCsrf = await ensureSession();
       const idem = createIdemRef.current || generateIdempotencyKey();
       const created = await postResults(
         {
@@ -424,25 +602,31 @@ export function HostApp() {
           quizId: primaryQuiz.id,
           quizVersion: primaryQuiz.version,
           idempotencyKey: idem,
+          hostMeta: {
+            recipientName,
+            occasion,
+            budgetMaxInr,
+          },
         },
-        { csrfToken: tokenCsrf },
+        { csrfToken },
       );
 
       if (created.csrfToken) setCsrfToken(created.csrfToken);
+      if (typeof created.activeLinkCount === 'number') setActiveLinkCount(created.activeLinkCount);
+      if (typeof created.maxActiveLinks === 'number') setMaxActiveLinks(created.maxActiveLinks);
 
-      // Store ONLY non-secret invitationId + local alias/budget in localStorage (no host secret!)
-      const updatedLinks = saveHostLinkEntry({
+      const syncedEntry = mapServerItemToLink({
         invitationId: created.invitationId,
         playerToken: created.playerToken,
         quizId: created.quizId,
         quizVersion: created.quizVersion,
-        recipientName,
-        occasion,
-        budgetMaxInr,
+        status: 'waiting',
+        hasAnswers: false,
+        createdAt: created.createdAt,
         expiresAt: created.expiresAt,
-        label: recipientName || `Broke Club · ${new Date().toLocaleDateString()}`,
+        hostMeta: created.hostMeta || { recipientName, occasion, budgetMaxInr },
       });
-      setSavedLinks(updatedLinks);
+      setAccountLinks((prev) => [syncedEntry, ...prev.filter((e) => e.invitationId !== syncedEntry.invitationId)]);
       setCreateModalOpen(false);
       createIdemRef.current = '';
 
@@ -454,6 +638,17 @@ export function HostApp() {
         window.location.assign(`/host/${nextHash}`);
       }
     } catch (err) {
+      if (err.status === 401) {
+        setUser(null);
+        setCreateModalOpen(false);
+        openLoginModal('Your session expired. Sign in with your email to create a link.', 'create');
+        return;
+      }
+      if (err.status === 403 && err.code === 'link_limit_reached') {
+        if (typeof err.body?.activeLinkCount === 'number') {
+          setActiveLinkCount(err.body.activeLinkCount);
+        }
+      }
       const msg =
         err.status === 429
           ? 'Too many links created recently. Please wait a minute and try again.'
@@ -472,7 +667,7 @@ export function HostApp() {
       !window.confirm(
         createReplacement
           ? 'Revoke the old link so nobody else can submit on it, and create a fresh link?'
-          : 'Revoke this link? Anyone who opens it will see that the challenge is unavailable.',
+          : 'Revoke this link? Anyone who opens it will see that the challenge is unavailable, and your active link slot will be freed.',
       )
     ) {
       return;
@@ -481,22 +676,31 @@ export function HostApp() {
     setBusy(true);
     setError(null);
     try {
-      const tokenCsrf = await ensureSession();
       const payload =
         target.mode === 'legacy'
           ? { action: 'revoke', key: target.id }
           : { action: 'revoke', invitationId: target.id };
-      await postResults(payload, { csrfToken: tokenCsrf });
+      const res = await postResults(payload, { csrfToken });
 
-      const updated = updateHostLinkMetadata(target.id, { revoked: true });
-      setSavedLinks(updated);
+      if (typeof res?.activeLinkCount === 'number') {
+        setActiveLinkCount(res.activeLinkCount);
+      }
+
+      if (target.mode === 'legacy') {
+        setSavedLinks(updateHostLinkMetadata(target.id, { revoked: true }));
+      } else {
+        setAccountLinks((prev) =>
+          prev.map((e) => (e.invitationId === target.id ? { ...e, status: 'revoked', revoked: true } : e)),
+        );
+      }
       setLinkStatuses((prev) => ({
         ...prev,
         [target.id]: { status: 'revoked', hasAnswers: false, verdict: null },
       }));
 
       if (createReplacement) {
-        const prevEntry = getSavedHostLinkById(target.id);
+        const prevEntry =
+          accountLinks.find((e) => e.invitationId === target.id) || getSavedHostLinkById(target.id);
         setBusy(false);
         createIdemRef.current = generateIdempotencyKey();
         await handleCreate({
@@ -527,11 +731,12 @@ export function HostApp() {
     }
   };
 
-  const handleDeleteEverywhere = async () => {
-    if (busy || !activeTarget || activeTarget.mode === 'none') return;
+  const handleDeleteEverywhere = async (targetOverride = null) => {
+    const target = targetOverride && targetOverride.id ? targetOverride : activeTarget;
+    if (busy || !target || target.mode === 'none') return;
     if (
       !window.confirm(
-        'Permanently delete this report and any shared answers everywhere? This cannot be undone.',
+        'Permanently delete this report and any shared answers everywhere? This also frees up an active link slot and cannot be undone.',
       )
     ) {
       return;
@@ -539,24 +744,32 @@ export function HostApp() {
     setBusy(true);
     setError(null);
     try {
-      const tokenCsrf = await ensureSession();
       const payload =
-        activeTarget.mode === 'legacy'
-          ? { action: 'delete', key: activeTarget.id }
-          : { action: 'delete', invitationId: activeTarget.id };
-      await postResults(payload, { csrfToken: tokenCsrf });
-      setSavedLinks(removeSavedHostLink(activeTarget.id));
-      setRecord(null);
-      setView('deleted');
-      setError(null);
-      window.history.replaceState(null, '', '/host/');
-    } catch (err) {
-      if (err.status === 404) {
-        setSavedLinks(removeSavedHostLink(activeTarget.id));
+        target.mode === 'legacy'
+          ? { action: 'delete', key: target.id }
+          : { action: 'delete', invitationId: target.id };
+      const res = await postResults(payload, { csrfToken });
+      if (typeof res?.activeLinkCount === 'number') {
+        setActiveLinkCount(res.activeLinkCount);
+      }
+      setSavedLinks(removeSavedHostLink(target.id));
+      setAccountLinks((prev) => prev.filter((e) => e.invitationId !== target.id));
+      if (view === 'panel' && activeTarget.id === target.id) {
         setRecord(null);
         setView('deleted');
         setError(null);
         window.history.replaceState(null, '', '/host/');
+      }
+    } catch (err) {
+      if (err.status === 404) {
+        setSavedLinks(removeSavedHostLink(target.id));
+        setAccountLinks((prev) => prev.filter((e) => e.invitationId !== target.id));
+        if (view === 'panel' && activeTarget.id === target.id) {
+          setRecord(null);
+          setView('deleted');
+          setError(null);
+          window.history.replaceState(null, '', '/host/');
+        }
       } else {
         setError({
           message: err.message || 'Could not delete right now. Try again.',
@@ -626,7 +839,61 @@ export function HostApp() {
     setEditOccasionDraft(entry.occasion || '');
   };
 
+  const syncHostMetaToServer = async (id, patch) => {
+    if (!user || !id) return;
+    try {
+      const res = await postResults(
+        { action: 'update_meta', invitationId: id, hostMeta: patch },
+        { csrfToken },
+      );
+      if (res?.hostMeta) {
+        setAccountLinks((prev) =>
+          prev.map((e) =>
+            e.invitationId === id
+              ? {
+                  ...e,
+                  recipientName: res.hostMeta.recipientName || '',
+                  occasion: res.hostMeta.occasion || '',
+                  budgetMaxInr: res.hostMeta.budgetMaxInr ?? null,
+                  chosenGiftId: res.hostMeta.chosenGiftId || null,
+                  excludedGiftIds: res.hostMeta.excludedGiftIds || [],
+                  excludedReasons: res.hostMeta.replacementReasons || {},
+                  label: res.hostMeta.recipientName || e.label,
+                }
+              : e,
+          ),
+        );
+        if (activeTargetRef.current?.id === id) {
+          setRecord((prev) => (prev ? { ...prev, hostMeta: res.hostMeta } : prev));
+        }
+      }
+    } catch {
+      // Keep optimistic UI state on transient offline write
+    }
+  };
+
   const saveEditingRecipient = (id) => {
+    const isAccountLink = accountLinks.some((e) => e.invitationId === id) || activeTarget.mode === 'session';
+    if (isAccountLink && user) {
+      const patch = {
+        recipientName: editNameDraft.trim(),
+        occasion: editOccasionDraft.trim(),
+      };
+      setAccountLinks((prev) =>
+        prev.map((e) =>
+          e.invitationId === id
+            ? { ...e, ...patch, label: patch.recipientName || e.label }
+            : e,
+        ),
+      );
+      if (activeTarget.id === id) {
+        setRecord((prev) => (prev ? { ...prev, hostMeta: { ...(prev.hostMeta || {}), ...patch } } : prev));
+      }
+      syncHostMetaToServer(id, patch);
+      setEditingId('');
+      return;
+    }
+
     const exists = getSavedHostLinkById(id);
     const updated = exists
       ? updateHostLinkRecipient(id, {
@@ -657,10 +924,10 @@ export function HostApp() {
     }
   };
 
-  const readyInsightNotifications = savedLinks
+  const readyInsightNotifications = visibleLinks
     .filter((entry) => {
       const keyId = entry.invitationId || entry.hostSecret;
-      return linkStatuses[keyId]?.hasAnswers && !dismissedNotifs.includes(keyId);
+      return (linkStatuses[keyId]?.hasAnswers || entry.hasAnswers) && !dismissedNotifs.includes(keyId);
     })
     .map((entry) => {
       const keyId = entry.invitationId || entry.hostSecret;
@@ -683,10 +950,62 @@ export function HostApp() {
     setDismissedNotifs(updated);
   };
 
-  const activeSavedEntry = activeTarget.id ? getSavedHostLinkById(activeTarget.id) : null;
+  const activeAccountEntry = activeTarget.id
+    ? accountLinks.find((e) => e.invitationId === activeTarget.id) || null
+    : null;
+  const activeLegacyEntry = activeTarget.id ? getSavedHostLinkById(activeTarget.id) : null;
+  const activeSavedEntry =
+    activeTarget.mode === 'session'
+      ? {
+          ...(activeLegacyEntry || {}),
+          ...(activeAccountEntry || {}),
+          ...(record?.hostMeta
+            ? {
+                recipientName: record.hostMeta.recipientName ?? activeAccountEntry?.recipientName ?? '',
+                occasion: record.hostMeta.occasion ?? activeAccountEntry?.occasion ?? '',
+                budgetMaxInr: record.hostMeta.budgetMaxInr ?? activeAccountEntry?.budgetMaxInr ?? null,
+                chosenGiftId: record.hostMeta.chosenGiftId ?? activeAccountEntry?.chosenGiftId ?? null,
+                excludedGiftIds: record.hostMeta.excludedGiftIds ?? activeAccountEntry?.excludedGiftIds ?? [],
+                excludedReasons: record.hostMeta.replacementReasons ?? activeAccountEntry?.excludedReasons ?? {},
+              }
+            : {}),
+        }
+      : activeLegacyEntry;
 
   const updateActiveReportPrefs = (patch) => {
     if (!activeTarget.id) return;
+    if (activeTarget.mode === 'session' && user) {
+      const serverPatch = {
+        ...(patch.budgetMaxInr !== undefined ? { budgetMaxInr: patch.budgetMaxInr } : {}),
+        ...(patch.chosenGiftId !== undefined ? { chosenGiftId: patch.chosenGiftId } : {}),
+        ...(patch.excludedGiftIds !== undefined ? { excludedGiftIds: patch.excludedGiftIds } : {}),
+        ...(patch.excludedReasons !== undefined ? { replacementReasons: patch.excludedReasons } : {}),
+      };
+      setRecord((prev) =>
+        prev
+          ? {
+              ...prev,
+              hostMeta: {
+                ...(prev.hostMeta || {}),
+                ...serverPatch,
+              },
+            }
+          : prev,
+      );
+      setAccountLinks((prev) =>
+        prev.map((e) =>
+          e.invitationId === activeTarget.id
+            ? {
+                ...e,
+                ...patch,
+              }
+            : e,
+        ),
+      );
+      syncHostMetaToServer(activeTarget.id, serverPatch);
+      return;
+    }
+
     const exists = getSavedHostLinkById(activeTarget.id);
     if (!exists) {
       saveHostLinkEntry({
@@ -711,14 +1030,24 @@ export function HostApp() {
 
     if (error && !record) {
       return (
-        <div className="hb-card danger">
+        <div className={`hb-card ${error.authRequired ? 'amber' : 'danger'}`}>
           <span className="hb-eyebrow">
-            <AlertTriangle size={13} /> NETWORK OR SERVER ERROR
+            <AlertTriangle size={13} /> {error.authRequired ? 'SIGN IN REQUIRED' : 'NETWORK OR SERVER ERROR'}
           </span>
           <p style={{ margin: '4px 0 14px' }}>{error.message}</p>
-          <button type="button" className="hb-btn-secondary" onClick={() => refreshResults()}>
-            <RefreshCw size={15} /> Retry refresh
-          </button>
+          {error.authRequired ? (
+            <button
+              type="button"
+              className="hb-btn-primary"
+              onClick={() => openLoginModal('Sign in with your email to unlock this private gift report.', 'report')}
+            >
+              <LogIn size={15} /> Sign in with email
+            </button>
+          ) : (
+            <button type="button" className="hb-btn-secondary" onClick={() => refreshResults()}>
+              <RefreshCw size={15} /> Retry refresh
+            </button>
+          )}
         </div>
       );
     }
@@ -859,7 +1188,7 @@ export function HostApp() {
             <nav className="hb-nav-tabs" aria-label="Main navigation">
               {[
                 { id: 'discover', label: 'Discover' },
-                { id: 'links', label: 'My links', count: savedLinks.length },
+                { id: 'links', label: 'My links', count: user ? activeLinkCount : visibleLinks.length },
                 { id: 'how', label: 'How it works' },
                 { id: 'library', label: 'Library' },
               ].map((item) => {
@@ -886,6 +1215,29 @@ export function HostApp() {
             </nav>
 
             <div className="hb-nav-right">
+              {user ? (
+                <button
+                  type="button"
+                  className="hb-account-pill"
+                  onClick={() => setAccountModalOpen(true)}
+                  title={`Signed in as ${user.email}`}
+                >
+                  <ShieldCheck size={13} />
+                  <span className="hb-account-pill-email">{user.email}</span>
+                  <span className="hb-account-pill-quota">
+                    {activeLinkCount}/{maxActiveLinks}
+                  </span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="hb-btn-ghost hb-nav-signin"
+                  disabled={!authChecked}
+                  onClick={() => openLoginModal('Sign in with your email to create and sync your quiz links across devices.', 'links')}
+                >
+                  <LogIn size={14} /> Sign in
+                </button>
+              )}
               <motion.button
                 type="button"
                 className="hb-nav-cta"
@@ -898,6 +1250,20 @@ export function HostApp() {
               </motion.button>
             </div>
           </header>
+
+          {accountBanner && (
+            <div className="hb-status-banner" role="status">
+              <span>{accountBanner}</span>
+              <button
+                type="button"
+                className="hb-icon-close"
+                aria-label="Dismiss notice"
+                onClick={() => setAccountBanner('')}
+              >
+                ×
+              </button>
+            </div>
+          )}
 
           <AnimatePresence mode="wait">
             {view === 'studio' && tab === 'discover' && (
@@ -1099,6 +1465,14 @@ export function HostApp() {
               </motion.main>
             )}
 
+            {view === 'studio' && tab === 'policies' && (
+              <PoliciesView
+                activePolicy={activePolicy}
+                onSelectPolicy={setActivePolicy}
+                onBack={() => goStudio('discover')}
+              />
+            )}
+
             {view === 'studio' && tab === 'links' && (
               <motion.main
                 key="host-links"
@@ -1109,18 +1483,22 @@ export function HostApp() {
               >
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: 14, flexWrap: 'wrap', marginBottom: 14 }}>
                   <div>
-                    <span className="hb-eyebrow">SAVED ON THIS DEVICE</span>
+                    <span className="hb-eyebrow">
+                      {user
+                        ? `SYNCED ACROSS DEVICES · ${activeLinkCount}/${maxActiveLinks} ACTIVE LINKS`
+                        : 'SIGN IN TO SYNC ACROSS DEVICES'}
+                    </span>
                     <h1 className="hb-title" style={{ textAlign: 'left', margin: '4px 0 0' }}>
                       My links
                     </h1>
                   </div>
                   <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-                    {savedLinks.length > 0 && (
+                    {user && (
                       <button
                         type="button"
                         className="hb-btn-secondary"
                         disabled={checkingAllLinks}
-                        onClick={() => refreshMyLinksStatuses(savedLinks, { force: true })}
+                        onClick={() => refreshMyLinksStatuses({ force: true, isSignedIn: true })}
                       >
                         <RefreshCw size={14} /> {checkingAllLinks ? 'Refreshing…' : 'Refresh'}
                       </button>
@@ -1132,25 +1510,50 @@ export function HostApp() {
                       whileTap={{ scale: 0.96 }}
                       onClick={openCreateModal}
                     >
-                      <Gift size={15} /> Find another gift
+                      <Gift size={15} /> {user && activeLinkCount >= maxActiveLinks ? `Limit reached (${activeLinkCount}/${maxActiveLinks})` : 'Find another gift'}
                     </motion.button>
                   </div>
                 </div>
                 <p style={{ color: 'var(--hb-muted)', marginBottom: 20, fontSize: 14 }}>
-                  Nicknames, budgets, and picked gifts stay local on this browser. Clearing browser data loses guest access unless you keep your report link saved.
+                  {user
+                    ? `Signed in as ${user.email}. Your links, nicknames, budgets, and gift picks sync across any device. Max ${maxActiveLinks} active links at a time — revoking or deleting frees a slot.`
+                    : `Sign in with your email to create up to ${maxActiveLinks} active quiz links and open your gift reports from any phone or computer.`}
                 </p>
 
-                {savedLinks.length === 0 ? (
-                  <div className="hb-card">
-                    <p style={{ margin: '0 0 14px', color: 'var(--hb-muted)' }}>
-                      No gift links created on this device yet.
+                {!user && (
+                  <div className="hb-card amber" style={{ marginBottom: 18 }}>
+                    <span className="hb-eyebrow">
+                      <ShieldCheck size={12} /> CROSS-DEVICE EMAIL ACCOUNT
+                    </span>
+                    <h2 style={{ fontFamily: "'Playfair Display', serif", margin: '4px 0 8px', fontSize: 22 }}>
+                      Sign in with email to view &amp; manage your links
+                    </h2>
+                    <p style={{ margin: '0 0 14px', color: 'var(--hb-muted)', fontSize: 14 }}>
+                      We send a quick 6-digit login code — no password required. Your recipients never sign in on QuizPop!.
                     </p>
-                    <button type="button" className="hb-btn-primary" onClick={openCreateModal}>
-                      Find a gift →
+                    <button
+                      type="button"
+                      className="hb-btn-primary"
+                      onClick={() => openLoginModal('Sign in with your email to access your synced links across devices.', 'links')}
+                    >
+                      <LogIn size={15} /> Sign in with email
                     </button>
                   </div>
+                )}
+
+                {visibleLinks.length === 0 ? (
+                  user ? (
+                    <div className="hb-card">
+                      <p style={{ margin: '0 0 14px', color: 'var(--hb-muted)' }}>
+                        No quiz links created on your account yet ({activeLinkCount}/{maxActiveLinks} active).
+                      </p>
+                      <button type="button" className="hb-btn-primary" onClick={openCreateModal}>
+                        Find a gift →
+                      </button>
+                    </div>
+                  ) : null
                 ) : (
-                  savedLinks.map((entry) => {
+                  visibleLinks.map((entry) => {
                     const keyId = entry.invitationId || entry.hostSecret;
                     const live = linkStatuses[keyId];
                     const isEditing = editingId === keyId;
@@ -1158,7 +1561,7 @@ export function HostApp() {
 
                     const effectiveStatus = entry.revoked
                       ? 'revoked'
-                      : live?.status || 'waiting';
+                      : live?.status || entry.status || 'waiting';
 
                     const badgeText =
                       effectiveStatus === 'submitted'
@@ -1280,12 +1683,22 @@ export function HostApp() {
                                     type="button"
                                     className="hb-btn-secondary"
                                     style={{ padding: '8px 12px', fontSize: 13 }}
-                                    onClick={() => handleRevoke(targetObj, { createReplacement: true })}
+                                    onClick={() => handleRevoke(targetObj, { createReplacement: false })}
                                   >
-                                    <XCircle size={13} /> Replace link
+                                    <XCircle size={13} /> Revoke
                                   </button>
                                 </>
                               )}
+                              <button
+                                type="button"
+                                className="hb-btn-secondary"
+                                style={{ padding: '8px 10px', fontSize: 13 }}
+                                title="Delete link everywhere"
+                                aria-label="Delete link everywhere"
+                                onClick={() => handleDeleteEverywhere(targetObj)}
+                              >
+                                <Trash2 size={13} />
+                              </button>
                               <button
                                 type="button"
                                 className="hb-btn-primary"
@@ -1523,10 +1936,18 @@ export function HostApp() {
 
                   <div className="hb-card amber">
                     <span className="hb-eyebrow">
-                      <KeyRound size={12} /> 2 · KEEP YOUR REPORT ACCESSIBLE
+                      <KeyRound size={12} /> 2 · SYNCED ACROSS YOUR DEVICES
                     </span>
                     <p style={{ margin: '8px 0 10px', fontSize: 13, color: 'var(--hb-muted)', lineHeight: 1.5 }}>
-                      <strong>Keep my report on this device:</strong> saved automatically in this browser’s guest session & My links. Clearing browser data loses guest access.
+                      {user ? (
+                        <>
+                          <strong>Synced to {user.email}:</strong> Sign in on any phone or computer to open this report, check shared choices, or update your shortlist ({activeLinkCount}/{maxActiveLinks} active links).
+                        </>
+                      ) : (
+                        <>
+                          <strong>Saved report link:</strong> Keep this private bookmark safe or sign in with your email to manage links across devices.
+                        </>
+                      )}
                     </p>
                     <button
                       type="button"
@@ -1538,9 +1959,6 @@ export function HostApp() {
                       {copiedHost ? 'Report link copied' : 'Copy private report link'}
                     </button>
                     <CopyFallbackBox text={hostFallback} />
-                    <p style={{ margin: '8px 0 0', fontSize: 11.5, color: 'var(--hb-muted)' }}>
-                      Optional cross-device login sync is hidden until managed OIDC is enabled.
-                    </p>
                   </div>
                 </div>
 
@@ -1590,6 +2008,7 @@ export function HostApp() {
           <HintboxdFooter
             onNavigateTab={(nextTab) => goStudio(nextTab)}
             onPreviewChallenge={setPreviewChallenge}
+            onOpenPolicy={openPolicy}
           />
 
           <PreviewModal
@@ -1606,8 +2025,32 @@ export function HostApp() {
             open={createModalOpen}
             busy={busy}
             error={createError}
+            activeLinkCount={activeLinkCount}
+            maxActiveLinks={maxActiveLinks}
+            onOpenMyLinks={() => goStudio('links')}
             onClose={() => setCreateModalOpen(false)}
             onConfirm={handleCreate}
+          />
+
+          <LoginModal
+            open={loginModalOpen}
+            reasonMessage={loginReason}
+            onClose={() => setLoginModalOpen(false)}
+            onAuthenticated={handleAuthenticated}
+            onOpenPolicy={openPolicy}
+          />
+
+          <AccountModal
+            open={accountModalOpen}
+            user={user}
+            activeLinkCount={activeLinkCount}
+            maxActiveLinks={maxActiveLinks}
+            busy={busy}
+            onClose={() => setAccountModalOpen(false)}
+            onLogout={() => handleLogout({ allDevices: false })}
+            onLogoutAllDevices={() => handleLogout({ allDevices: true })}
+            onDeleteAccount={handleDeleteAccount}
+            onOpenPolicy={openPolicy}
           />
         </div>
       </div>

@@ -1,12 +1,22 @@
 import React, { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { ArrowRight, Gift, Lock, User, Wallet, X } from 'lucide-react';
+import { AlertTriangle, ArrowRight, Gift, Lock, User, Wallet, X } from 'lucide-react';
 import { BUDGET_OPTIONS } from '../lib/gift-engine.js';
 
-export function CreateLinkModal({ open, busy, error, onClose, onConfirm }) {
+export function CreateLinkModal({
+  open,
+  busy,
+  error,
+  activeLinkCount = 0,
+  maxActiveLinks = 3,
+  onOpenMyLinks,
+  onClose,
+  onConfirm,
+}) {
   const [recipientName, setRecipientName] = useState('');
   const [occasion, setOccasion] = useState('');
   const [budgetMaxInr, setBudgetMaxInr] = useState(null); // null = Flexible
+  const atLimit = activeLinkCount >= maxActiveLinks;
 
   useEffect(() => {
     if (open) {
@@ -49,7 +59,7 @@ export function CreateLinkModal({ open, busy, error, onClose, onConfirm }) {
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
               <span className="hb-eyebrow" style={{ marginBottom: 0 }}>
-                <Gift size={13} /> FIND A GIFT · BROKE CLUB
+                <Gift size={13} /> FIND A GIFT · {activeLinkCount}/{maxActiveLinks} ACTIVE LINKS
               </span>
               <button
                 type="button"
@@ -62,16 +72,46 @@ export function CreateLinkModal({ open, busy, error, onClose, onConfirm }) {
               </button>
             </div>
 
+            {atLimit ? (
+              <div>
+                <h2 style={{ fontFamily: "'Playfair Display', serif", fontSize: 26, margin: '4px 0 8px' }}>
+                  Active link limit reached ({activeLinkCount}/{maxActiveLinks})
+                </h2>
+                <div className="hb-privacy-hint" style={{ borderColor: 'rgba(255,155,166,0.35)', background: 'rgba(255,107,129,0.08)' }}>
+                  <AlertTriangle size={15} style={{ flexShrink: 0, color: '#ff9ba6' }} />
+                  <span>
+                    You can have up to {maxActiveLinks} active quiz links at a time. Revoke or delete one of your existing links in <strong>My links</strong> to free up a slot immediately.
+                  </span>
+                </div>
+                <div style={{ display: 'flex', gap: 10, marginTop: 18, flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    className="hb-btn-primary"
+                    style={{ flex: 1, justifyContent: 'center' }}
+                    onClick={() => {
+                      onClose();
+                      onOpenMyLinks?.();
+                    }}
+                  >
+                    Go to My links <ArrowRight size={15} />
+                  </button>
+                  <button type="button" className="hb-btn-secondary" onClick={onClose}>
+                    Close
+                  </button>
+                </div>
+              </div>
+            ) : (
+            <>
             <h2 style={{ fontFamily: "'Playfair Display', serif", fontSize: 27, margin: '4px 0 6px' }}>
               Create your private link
             </h2>
             <p style={{ margin: '0 0 16px', fontSize: 13.5, color: 'var(--hb-muted)', lineHeight: 1.55 }}>
-              Add an optional nickname and INR budget cap to filter gift ideas later. No contact details needed.
+              Add an optional nickname and INR budget cap to filter gift ideas later. Do not enter email addresses or phone numbers.
             </p>
 
             <form onSubmit={handleSubmit}>
               <label className="hb-field-label" htmlFor="recipient-name-input">
-                <User size={13} /> Nickname (optional · stays on this device)
+                <User size={13} /> Nickname (optional · synced to your account across devices)
               </label>
               <input
                 id="recipient-name-input"
@@ -125,7 +165,7 @@ export function CreateLinkModal({ open, busy, error, onClose, onConfirm }) {
               <div className="hb-privacy-hint">
                 <Lock size={13} />
                 <span>
-                  Nickname and budget stay strictly on your device — never sent to the server or shown on QuizPop!. Link expires automatically in 30 days.
+                  Nickname and budget sync privately to your signed-in account across devices — never shown on QuizPop!. Link expires automatically in 30 days.
                 </span>
               </div>
 
@@ -154,6 +194,8 @@ export function CreateLinkModal({ open, busy, error, onClose, onConfirm }) {
                 </button>
               </div>
             </form>
+            </>
+            )}
           </motion.div>
         </motion.div>
       )}
