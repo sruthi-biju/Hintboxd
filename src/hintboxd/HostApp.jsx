@@ -1253,16 +1253,6 @@ export function HostApp() {
                   <LogIn size={14} /> Sign in
                 </button>
               )}
-              <motion.button
-                type="button"
-                className="hb-nav-cta"
-                disabled={busy}
-                whileHover={{ scale: 1.03 }}
-                whileTap={{ scale: 0.96 }}
-                onClick={openCreateModal}
-              >
-                <Gift size={14} /> {busy ? 'Creating…' : 'Find a gift'}
-              </motion.button>
             </div>
           </header>
 

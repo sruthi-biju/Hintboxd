@@ -90,8 +90,8 @@ export function GiftHero({ onCreateNow, onOpenTutorial, onScrollDecks, busy }) {
       sparkles = Array.from({ length: 40 }, () => ({
         x: Math.random() * width,
         y: Math.random() * height,
-        vx: (Math.random() - 0.5) * 0.3,
-        vy: -0.18 - Math.random() * 0.32,
+        vx: (Math.random() - 0.5) * 0.14,
+        vy: -0.08 - Math.random() * 0.16,
         size: 1.2 + Math.random() * 2,
         alpha: 0.18 + Math.random() * 0.5,
         color: PALETTE[Math.floor(Math.random() * PALETTE.length)],
@@ -108,7 +108,7 @@ export function GiftHero({ onCreateNow, onOpenTutorial, onScrollDecks, busy }) {
 
     let tick = 0;
     function frame() {
-      tick += 0.025;
+      tick += 0.011;
       ctx.clearRect(0, 0, width, height);
 
       for (let i = 0; i < sparkles.length; i++) {
@@ -121,7 +121,7 @@ export function GiftHero({ onCreateNow, onOpenTutorial, onScrollDecks, busy }) {
         }
         if (d.x < -4) d.x = width + 4;
         if (d.x > width + 4) d.x = -4;
-        ctx.globalAlpha = d.alpha * (0.65 + 0.35 * Math.sin(tick * 2 + i));
+        ctx.globalAlpha = d.alpha * (0.65 + 0.35 * Math.sin(tick * 1.4 + i));
         ctx.fillStyle = d.color;
         ctx.fillRect(d.x, d.y, d.size, d.size);
       }
@@ -143,23 +143,23 @@ export function GiftHero({ onCreateNow, onOpenTutorial, onScrollDecks, busy }) {
             const dist = Math.sqrt(distSq);
             const effRad = isBurst ? radius * 1.85 : radius;
             const force = (effRad - dist) / effRad;
-            const swirl = Math.atan2(dy, dx) + 0.45;
-            const push = force * (isBurst ? 13 : 6.2);
-            p.vx += Math.cos(swirl) * push + (Math.random() - 0.5) * force * 2.4;
-            p.vy += Math.sin(swirl) * push + (Math.random() - 0.5) * force * 2.4;
-            p.energy = Math.min(1, p.energy + force * 0.78);
+            const swirl = Math.atan2(dy, dx) + 0.38;
+            const push = force * (isBurst ? 5.0 : 2.0);
+            p.vx += Math.cos(swirl) * push + (Math.random() - 0.5) * force * 0.85;
+            p.vy += Math.sin(swirl) * push + (Math.random() - 0.5) * force * 0.85;
+            p.energy = Math.min(1, p.energy + force * 0.55);
           }
         }
 
-        const shimmerX = Math.sin(tick + p.phase) * 0.35;
-        const shimmerY = Math.cos(tick * 1.1 + p.phase) * 0.35;
-        p.vx += (p.ox + shimmerX - p.x) * 0.085;
-        p.vy += (p.oy + shimmerY - p.y) * 0.085;
-        p.vx *= 0.82;
-        p.vy *= 0.82;
+        const shimmerX = Math.sin(tick + p.phase) * 0.28;
+        const shimmerY = Math.cos(tick * 1.1 + p.phase) * 0.28;
+        p.vx += (p.ox + shimmerX - p.x) * 0.032;
+        p.vy += (p.oy + shimmerY - p.y) * 0.032;
+        p.vx *= 0.9;
+        p.vy *= 0.9;
         p.x += p.vx;
         p.y += p.vy;
-        p.energy *= 0.93;
+        p.energy *= 0.965;
 
         const s = p.size * (1 + p.energy * 0.65);
         ctx.globalAlpha = 0.9 + p.energy * 0.1;
@@ -188,7 +188,7 @@ export function GiftHero({ onCreateNow, onOpenTutorial, onScrollDecks, busy }) {
 
   const triggerBurst = (clientX, clientY) => {
     updatePointer(clientX, clientY, true);
-    pointerRef.current.burst = 14;
+    pointerRef.current.burst = 20;
   };
 
   return (
