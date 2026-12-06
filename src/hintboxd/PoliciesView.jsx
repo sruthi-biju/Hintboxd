@@ -102,6 +102,7 @@ export function PoliciesView({ activePolicy = 'privacy', onSelectPolicy, onBack 
             <h3>5. Service providers (sub-processors)</h3>
             <ul>
               <li><strong>Netlify:</strong> Hosts our web application, serverless API functions, and encrypted-at-rest Blobs storage. No third-party email marketing or ad-tech sub-processors receive your data.</li>
+              <li><strong>Cloudflare Web Analytics:</strong> Measures visits and page performance on the public homepage and standalone quiz. Private reports and quiz invitations are excluded.</li>
             </ul>
 
             <h3>6. Your rights (India DPDP Act 2023 &amp; GDPR-aligned)</h3>

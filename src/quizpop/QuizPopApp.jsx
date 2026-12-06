@@ -33,7 +33,7 @@ import { QuizFeedback } from './QuizFeedback.jsx';
 import { QUIZ_ART_MANIFEST } from '../lib/quiz-art-manifest.js';
 import { ResponsiveImage } from '../components/ResponsiveImage.jsx';
 
-const SESSION_TOKEN_KEY = 'qp_active_invite_token';
+export const SESSION_TOKEN_KEY = 'qp_active_invite_token';
 
 function withdrawalReceipt(inviteToken, nextToken) {
   if (!inviteToken) return '';
