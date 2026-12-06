@@ -765,3 +765,107 @@ picture {
   justify-content: center;
   cursor: pointer;
 }
+
+
+/* Challenger-First Banner & Head-to-Head Comparison */
+.qp-challenger-banner {
+  margin: 14px 0 6px;
+  padding: 12px 16px;
+  border-radius: 14px;
+  background: var(--qp-butter);
+  border: 2.5px solid var(--qp-ink);
+  box-shadow: 3px 4px 0 var(--qp-ink);
+  text-align: center;
+}
+
+.qp-challenger-headline {
+  margin: 4px 0 0;
+  font-family: 'Fraunces', Georgia, serif;
+  font-size: 18px;
+  line-height: 1.35;
+  color: var(--qp-ink);
+}
+
+.qp-compare-box {
+  margin: 16px 0 12px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: #fff7fb;
+  border: 2.5px solid var(--qp-ink);
+  box-shadow: 4px 4px 0 var(--qp-ink);
+  text-align: center;
+}
+
+.qp-compare-grid {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 10px;
+}
+
+.qp-compare-col {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 10px;
+  border-radius: 12px;
+  background: #ffffff;
+  border: 2px solid rgba(43, 18, 28, 0.16);
+}
+
+.qp-compare-col small {
+  font-family: 'Space Mono', monospace;
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: var(--qp-cherry);
+}
+
+.qp-compare-col strong {
+  font-family: 'Fraunces', Georgia, serif;
+  font-size: 15px;
+  color: var(--qp-ink);
+}
+
+.qp-compare-col span {
+  font-size: 12px;
+  color: var(--qp-muted);
+}
+
+.qp-compare-vs {
+  font-family: 'Fraunces', Georgia, serif;
+  font-weight: 900;
+  font-size: 16px;
+  color: var(--qp-cherry);
+}
+
+.qp-share-status-bar {
+  margin: 12px 0 4px;
+}
+
+.qp-status-pill-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: #eafbf0;
+  border: 2px solid #2b6b46;
+  font-size: 13px;
+}
+
+.qp-status-ok {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 700;
+  color: #1c5434;
+}
+
+@media (max-width: 520px) {
+  .qp-compare-grid {
+    grid-template-columns: 1fr;
+  }
+}

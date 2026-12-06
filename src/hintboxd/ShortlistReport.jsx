@@ -34,7 +34,7 @@ export function ShortlistReport({
   onFindAnother,
   fmtStepCash,
 }) {
-  const [replacingSlot, setReplacingSlot] = useState(null); // index 0..2
+  const [replacingSlot, setReplacingSlot] = useState(null); // index 0..3
   const [whyOpen, setWhyOpen] = useState(false);
 
   const evidence = useMemo(() => buildQuizEvidence(outcome), [outcome]);
@@ -151,7 +151,7 @@ export function ShortlistReport({
               <div className="hb-picked-banner">
                 <span>
                   <Check size={16} style={{ verticalAlign: 'middle', marginRight: 6 }} />
-                  <strong>Picked!</strong> Saved on this device until cleared or expired.
+                  <strong>Picked!</strong> Saved to your account across devices.
                 </span>
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                   <button type="button" className="hb-btn-secondary" style={{ padding: '7px 12px', fontSize: 12.5 }} onClick={onClearPick}>
@@ -220,7 +220,7 @@ export function ShortlistReport({
         )}
       </div>
 
-      {/* At Most Two Compact Alternatives (Distinct Categories) */}
+      {/* Up to Three Compact Alternatives (4 Total Recommendations) */}
       {activeShortlist.alternatives.length > 0 && (
         <div className="hb-alt-grid">
           {activeShortlist.alternatives.map((alt, i) => {

@@ -84,6 +84,23 @@ export function sanitizeHostMeta(raw = {}, prev = {}) {
   };
 }
 
+export function sanitizeChallengerPreview(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const verdict = typeof raw.verdict === 'string' ? raw.verdict.trim().slice(0, 80) : '';
+  const cashFormatted = typeof raw.cashFormatted === 'string' ? raw.cashFormatted.trim().slice(0, 32) : '';
+  const aura = Number.isFinite(Number(raw.aura)) ? Math.round(Number(raw.aura)) : 0;
+  if (!verdict) return null;
+  const rawName = typeof raw.displayName === 'string' ? raw.displayName.trim().slice(0, 32) : '';
+  return {
+    displayName: rawName || 'Your friend',
+    verdict,
+    cashFormatted,
+    aura,
+    quizId: typeof raw.quizId === 'string' ? raw.quizId.slice(0, 32) : ACTIVE_QUIZ_ID,
+    quizVersion: Number.isInteger(raw.quizVersion) ? raw.quizVersion : ACTIVE_QUIZ_VERSION,
+  };
+}
+
 export function isValidToken(value) {
   return typeof value === 'string' && TOKEN_REGEX.test(value);
 }
@@ -116,6 +133,7 @@ export function createChallengeRecord({
   invitationId = null,
   idempotencyKey = null,
   hostMeta = null,
+  challengerPreview = null,
   now = new Date(),
   expiryDays = DEFAULT_EXPIRY_DAYS,
 } = {}) {
@@ -141,6 +159,7 @@ export function createChallengeRecord({
     requestDigest: null,
     withdrawalDigest: null,
     hostMeta: hostMeta ? sanitizeHostMeta(hostMeta) : sanitizeHostMeta({}),
+    challengerPreview: sanitizeChallengerPreview(challengerPreview),
   };
 }
 
@@ -193,6 +212,7 @@ export function buildSubmittedRecord(
     requestDigest,
     withdrawalDigest,
     hostMeta: existingRecord?.hostMeta ? sanitizeHostMeta(existingRecord.hostMeta) : sanitizeHostMeta({}),
+    challengerPreview: sanitizeChallengerPreview(existingRecord?.challengerPreview),
   };
 }
 
@@ -219,6 +239,7 @@ export function buildRevokedRecord(existingRecord, { now = new Date() } = {}) {
     requestDigest: null,
     withdrawalDigest: null,
     hostMeta: existingRecord?.hostMeta ? sanitizeHostMeta(existingRecord.hostMeta) : sanitizeHostMeta({}),
+    challengerPreview: sanitizeChallengerPreview(existingRecord?.challengerPreview),
   };
 }
 
@@ -245,6 +266,7 @@ export function buildWithdrawnRecord(existingRecord, { now = new Date() } = {}) 
     requestDigest: null,
     withdrawalDigest: null,
     hostMeta: existingRecord?.hostMeta ? sanitizeHostMeta(existingRecord.hostMeta) : sanitizeHostMeta({}),
+    challengerPreview: sanitizeChallengerPreview(existingRecord?.challengerPreview),
   };
 }
 
@@ -279,6 +301,7 @@ export function decodeStoredRecord(raw, { now = new Date() } = {}) {
     raw.hostMeta && typeof raw.hostMeta === 'object' && !Array.isArray(raw.hostMeta)
       ? sanitizeHostMeta(raw.hostMeta)
       : null;
+  const challengerPreview = sanitizeChallengerPreview(raw.challengerPreview);
 
   const rawAnswers =
     raw.answers !== undefined
@@ -314,6 +337,7 @@ export function decodeStoredRecord(raw, { now = new Date() } = {}) {
     requestDigest,
     withdrawalDigest,
     hostMeta,
+    challengerPreview,
   };
 
   if (raw.status === 'revoked' || revokedAt) {

@@ -765,3 +765,62 @@ test('Legacy v1 records decode without mutation, claim requires original H + ema
   const sendV1 = await handler(makeRequest({ action: 'send', key: idV1, answers: V1_EXPENSIVE_RUN }));
   assert.equal(sendV1.status, 200);
 });
+
+
+test('Challenger-plays-first: save_challenger_score replays server-side, persists across devices, and exposes ONLY public preview on resolve', async () => {
+  const store = createMemoryBlobStore();
+  const handler = createResultsHandler({
+    getStoreFn: () => store,
+    nowFn: () => new Date('2026-12-06T00:00:00.000Z'),
+  });
+
+  const dev1 = await signUpEmail(handler, 'challenger@example.com');
+  const saveRes = await handler(
+    makeRequest(
+      {
+        action: 'save_challenger_score',
+        quizId: 'broke-club',
+        quizVersion: 2,
+        answers: V2_NEGATIVE_RUN,
+        displayName: 'Sruthi',
+      },
+      { headers: { Cookie: dev1.cookie, 'X-CSRF-Token': dev1.csrfToken } },
+    ),
+  );
+  assert.equal(saveRes.status, 200);
+  const saved = await saveRes.json();
+  assert.equal(saved.challengerProfile.displayName, 'Sruthi');
+  assert.equal(saved.challengerProfile.verdict, 'Overdraft Main Character');
+  assert.equal(saved.challengerProfile.cashFormatted, '−$1.7M');
+
+  // Create link reuses saved account challenger score automatically
+  const createRes = await handler(
+    makeRequest(
+      {
+        action: 'create',
+        hostMeta: { recipientName: 'Secret Recipient', budgetMaxInr: 2500 },
+      },
+      { headers: { Cookie: dev1.cookie, 'X-CSRF-Token': dev1.csrfToken } },
+    ),
+  );
+  assert.equal(createRes.status, 200);
+  const created = await createRes.json();
+  assert.equal(created.challengerPreview.displayName, 'Sruthi');
+  assert.equal(created.challengerPreview.verdict, 'Overdraft Main Character');
+
+  // Public player resolve returns challengerPreview ONLY — ZERO email, accountId, or hostMeta!
+  const resolved = await (
+    await handler(makeRequest({ action: 'resolve', key: created.playerToken }))
+  ).json();
+  assert.equal(resolved.available, true);
+  assert.equal(resolved.challengerPreview.displayName, 'Sruthi');
+  assert.equal(resolved.challengerPreview.verdict, 'Overdraft Main Character');
+  assert.equal(resolved.hostMeta, undefined);
+  assert.equal(resolved.email, undefined);
+  assert.equal(resolved.ownerId, undefined);
+
+  // Device 2 signing into the same email receives the persisted challengerProfile automatically
+  const dev2 = await signInEmail(handler, 'challenger@example.com', undefined, { ip: '198.51.100.88' });
+  assert.equal(dev2.user.challengerProfile.displayName, 'Sruthi');
+  assert.equal(dev2.user.challengerProfile.verdict, 'Overdraft Main Character');
+});

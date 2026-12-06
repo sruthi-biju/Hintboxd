@@ -478,10 +478,12 @@ export function scoreCatalogueCandidates(
   };
 }
 
+export const MAX_RECOMMENDATIONS = 4;
+
 /**
- * Main pure recommendation entry point (02-Gift-engine.md).
- * Picks up to 3 ideas: strongest first, then distinct categories when supported.
- * Never pads just to reach 3; never silently raises a hard budget cap.
+ * Main pure recommendation entry point (02-Gift-engine.md + 4-pick shortlist).
+ * Picks up to 4 ideas: strongest first, then distinct categories when supported.
+ * Never pads just to reach 4; never silently raises a hard budget cap.
  */
 export function recommendGifts(
   evidencePacket,
@@ -494,22 +496,24 @@ export function recommendGifts(
   const selected = [];
   const usedCategories = new Set();
 
-  // Pass 1: pick highest-ranked item per distinct category (up to 3)
+  // Pass 1: pick highest-ranked item per distinct category (up to 4)
   for (const candidate of scored) {
-    if (selected.length >= 3) break;
+    if (selected.length >= MAX_RECOMMENDATIONS) break;
     if (usedCategories.has(candidate.category)) continue;
     selected.push(candidate);
     usedCategories.add(candidate.category);
   }
 
-  // Only allow a second item from the same category if we have ONLY 1 category with strong repeated evidence
-  // and a clearly different format (e.g. DIY vs physical) — still never duplicate variants or exceed 2 if thin.
-  if (selected.length === 1 && selected[0].confidence === 'repeated') {
-    const diffVariant = scored.find(
-      (c) => c.id !== selected[0].id && c.isDiy !== selected[0].isDiy,
-    );
-    if (diffVariant) {
-      selected.push(diffVariant);
+  // Pass 2: if strong/repeated categories have additional distinct eligible items (different ID/format)
+  // and we still have fewer than 4 picks, fill up to MAX_RECOMMENDATIONS without inventing unsupported categories.
+  if (selected.length < MAX_RECOMMENDATIONS) {
+    const selectedIds = new Set(selected.map((s) => s.id));
+    for (const candidate of scored) {
+      if (selected.length >= MAX_RECOMMENDATIONS) break;
+      if (selectedIds.has(candidate.id)) continue;
+      if (candidate.confidence !== 'repeated') continue;
+      selected.push(candidate);
+      selectedIds.add(candidate.id);
     }
   }
 
@@ -534,7 +538,7 @@ export function recommendGifts(
     },
     status,
     primary: selected[0] || null,
-    alternatives: selected.slice(1, 3),
+    alternatives: selected.slice(1, MAX_RECOMMENDATIONS),
     picks: selected,
     allEligibleCount: scored.length,
     conflicts,
@@ -608,7 +612,7 @@ export function replaceGiftSlot(
     },
     status,
     primary: nextPicks[0] || null,
-    alternatives: nextPicks.slice(1, 3),
+    alternatives: nextPicks.slice(1, MAX_RECOMMENDATIONS),
     picks: nextPicks,
     replacedId: rejected.id,
     replacement,

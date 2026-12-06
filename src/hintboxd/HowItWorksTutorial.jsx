@@ -16,77 +16,77 @@ import {
 } from 'lucide-react';
 import { copyTextWithFallback } from '../lib/client-utils.js';
 
-const SUGGESTED_INVITE = '$10M and zero supervision. How long do you last?';
+const SUGGESTED_INVITE = 'I just played Broke Club on QuizPop! Think you can beat my score?';
 
 const TUTORIAL_STEPS = [
   {
     num: '01',
-    short: 'Create link',
-    eyebrow: 'STEP 01 · UNDER A MINUTE',
-    title: 'Pick a quiz & optional INR budget',
-    body: 'Click Find a gift, add an optional local nickname and INR budget cap (₹500 to ₹5,000 or Flexible), and create a unique invitation link. No contact details or accounts are needed.',
+    short: 'Sign in & set score',
+    eyebrow: 'STEP 01 · YOUR ACCOUNT',
+    title: 'Sign in, play once & create your link',
+    body: 'Sign in or create a free Hintboxd account with your email and password. Play Broke Club once (~2 minutes) to lock in your own challenger score, add an optional private nickname and INR budget cap, and create your challenge link.',
     bullets: [
-      'Nicknames and budget caps stay strictly on your device — never sent to the server.',
-      'Your guest session cookie keeps your private report accessible in My links.',
-      'Links automatically expire 30 days after creation.',
+      'Your challenger score saves to your account so you can reuse or replay it for future links.',
+      'Keep up to 3 active links at a time — revoking or deleting a link frees a slot immediately.',
+      'All links, nicknames, budgets, and gift picks sync securely across any device you sign into.',
     ],
     visualTag: 'TWO SEPARATE SURFACES',
     visualLines: [
-      { label: 'Send to recipient', value: 'QuizPop! link (game only, zero gift copy)', tone: 'rose' },
-      { label: 'Keep private', value: 'Hintboxd report in My links (session-protected)', tone: 'gold' },
+      { label: 'Send to friend', value: 'QuizPop! challenge link (game only, zero gift copy)', tone: 'rose' },
+      { label: 'Keep private', value: 'Hintboxd report in My links (synced to your account)', tone: 'gold' },
     ],
   },
   {
     num: '02',
-    short: 'Share quiz',
+    short: 'Share challenge',
     eyebrow: 'STEP 02 · SURPRISE PROTECTED',
-    title: 'They play an independent QuizPop! challenge',
-    body: 'Opening your link takes them to QuizPop! — a bright, standalone visual quiz. No Hintboxd branding, no gift prompts, and zero pre-consent progress pings leave their browser while they play.',
+    title: 'They see your score & try to beat it',
+    body: 'Opening your link takes them to QuizPop! — a bright, standalone visual quiz showing your verdict (“Alex got Overdraft Main Character! Find out yours”). Zero Hintboxd branding, no login needed for them, and no gift prompts.',
     bullets: [
-      'Share just the quiz link with a casual challenge line.',
-      'No sign-in, typing, or personal questions — 15 quick image taps in ~2 minutes.',
-      'Under-18 or local-only mode keeps every run completely offline on their device.',
+      'Feels 100% like a fun head-to-head friend challenge.',
+      'No sign-in or typing for your recipient — just 15 quick image taps in ~2 minutes.',
+      'Under-18 or privacy-preferring players can always choose Play offline to stay local.',
     ],
     visualTag: 'WHAT THEY EXPERIENCE',
     visualLines: [
-      { label: 'Site look', value: 'Broke Club · QuizPop (bright visual quiz)', tone: 'rose' },
-      { label: 'Prompt', value: '“Can you make $10M last longer than me?”', tone: 'gold' },
+      { label: 'Challenge card', value: '“Sruthi got Overdraft Main Character ($0 left)! Find out yours”', tone: 'rose' },
+      { label: 'Site look', value: 'Broke Club · QuizPop (bright visual quiz)', tone: 'gold' },
       { label: 'Surprise risk', value: 'Zero Hintboxd or gift references in player bundle', tone: 'mint' },
     ],
     showInviteHelper: true,
   },
   {
     num: '03',
-    short: 'Opt-in share',
-    eyebrow: 'STEP 03 · BUILT ON CONSENT',
-    title: 'Full result first — sharing is always optional',
-    body: 'As soon as they finish, they see their full personality verdict locally. Below it, Share choices and Keep private sit with equal prominence, plus a clear expiry date and a private Withdraw control if they change their mind.',
+    short: 'Auto-compare',
+    eyebrow: 'STEP 03 · SEAMLESS & TRANSPARENT',
+    title: 'Accept upfront — results sync on finish',
+    body: 'Before playing, 18+ players see a clear challenge notice that their score and choices will be shared with you to compare results. The instant they finish, they see a You vs. Challenger comparison while their choices sync automatically to Hintboxd.',
     bullets: [
-      'Verdicts are never locked behind sharing.',
-      'If they tap Keep private, nothing leaves their device and your report stays on Waiting.',
-      'If they share, they can withdraw their submission cleanly with their private receipt.',
+      'No extra post-quiz confirmation gate to lose casual players.',
+      'Players can still tap Remove my answers right after finishing to withdraw their submission.',
+      'Under-18 or offline mode keeps runs strictly on their device with zero server transfer.',
     ],
-    visualTag: 'CONSENT & CONTROL',
+    visualTag: 'HEAD-TO-HEAD COMPARISON',
     visualLines: [
-      { label: 'Result first', value: 'Verdict, score & roast visible locally immediately', tone: 'mint' },
-      { label: 'Equal choice', value: 'Share choices  ·  Keep private', tone: 'gold' },
+      { label: 'Instant compare', value: 'You vs. Challenger card shown immediately on finish', tone: 'mint' },
+      { label: 'Auto delivery', value: 'Choices sync directly to your Hintboxd report (18+)', tone: 'gold' },
     ],
   },
   {
     num: '04',
-    short: 'Pick one gift',
-    eyebrow: 'STEP 04 · ONE SHORTLIST',
-    title: 'Pick from up to three INR-fitted ideas',
-    body: 'Open your report in My links to see one strongest gift idea first plus up to two distinct alternatives — each with an INR estimate range, a short reason drawn from their actual choices, and a collapsed Why these? breakdown.',
+    short: 'Pick 1 of 4 gifts',
+    eyebrow: 'STEP 04 · CURATED SHORTLIST',
+    title: 'Pick from up to four INR-fitted ideas',
+    body: 'Open your report in My links from any device to see one strongest gift idea plus up to three distinct alternatives (four total) — each with an INR estimate range, a short reason drawn from their actual choices, and a collapsed Why these? breakdown.',
     bullets: [
-      'Tap I’ll pick this to save your choice on this device, or Replace any single slot (Already owns, Too expensive, Wrong taste).',
+      'Tap I’ll pick this to save your choice across devices, or Replace any single slot (Already owns, Too expensive, Wrong taste).',
       'Adjust your INR budget cap anytime without affecting quiz scores.',
       'Delete the report everywhere in one click once you have picked the gift.',
     ],
     visualTag: 'EXAMPLE ₹1,000 SHORTLIST',
     visualLines: [
       { label: 'Strongest idea', value: 'Make a pocket memory album · ₹350–₹700 estimate', tone: 'mint' },
-      { label: 'Reason', value: 'They chose a film camera and a golden-hour picnic', tone: 'gold' },
+      { label: 'Plus 3 more', value: 'Three distinct backup ideas fitted to your INR cap', tone: 'gold' },
       { label: 'One check', value: 'Confirm you have 6–8 crisp shared photos to print', tone: 'rose' },
     ],
   },
@@ -271,13 +271,13 @@ export function HowItWorksTutorial({ onCreateNow, onOpenDecks, busy }) {
         </div>
         <div className="hb-rule-card">
           <KeyRound size={18} />
-          <h3>Session-scoped reports</h3>
-          <p>HttpOnly guest sessions isolate your reports; player links can never read host data.</p>
+          <h3>Account-scoped &amp; synced</h3>
+          <p>Your signed-in account isolates your reports across devices; player links can never read host data.</p>
         </div>
         <div className="hb-rule-card">
           <Lock size={18} />
-          <h3>Consent & withdrawal</h3>
-          <p>Sharing is strictly opt-in after seeing results, with immediate player withdrawal.</p>
+          <h3>Upfront 18+ notice &amp; undo</h3>
+          <p>18+ challengers accept upfront, under-18 players stay offline, and answers can be removed anytime.</p>
         </div>
         <div className="hb-rule-card">
           <Trash2 size={18} />
@@ -298,7 +298,7 @@ export function HowItWorksTutorial({ onCreateNow, onOpenDecks, busy }) {
           <Send size={16} /> {busy ? 'Creating…' : 'Find a gift'}
         </motion.button>
         <button type="button" className="hb-btn-secondary" onClick={onOpenDecks}>
-          View quiz library
+          View disguise library
         </button>
       </div>
     </motion.main>

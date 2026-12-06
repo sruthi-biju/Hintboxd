@@ -2113,11 +2113,17 @@ body {
   color: #fffaf4;
 }
 
-/* Shortlist Report (1 Primary + up to 2 Compact Alternatives + Collapsed Why These) */
+/* Shortlist Report (1 Primary + up to 3 Compact Alternatives = 4 Ideas + Collapsed Why These) */
 .hb-alt-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 16px;
+}
+
+@media (max-width: 900px) {
+  .hb-alt-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 .hb-alt-card {
@@ -2801,4 +2807,13 @@ body {
 
 .hb-password-toggle:hover {
   color: var(--hb-cream);
+}
+
+
+.hb-challenger-score-box {
+  margin: 10px 0 4px;
+  padding: 13px 15px;
+  border-radius: 12px;
+  background: rgba(244, 201, 119, 0.1);
+  border: 1px solid rgba(244, 201, 119, 0.34);
 }

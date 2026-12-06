@@ -126,7 +126,7 @@ test('02 test case: hard INR budget cap strictly filters upper estimate and neve
 
   const evidence = buildQuizEvidence(outcome);
   const cap500 = recommendGifts(evidence, { maxPaise: rupeesToPaise(500) });
-  assert.ok(cap500.picks.length >= 1 && cap500.picks.length <= 3);
+  assert.ok(cap500.picks.length >= 1 && cap500.picks.length <= 4);
   for (const pick of cap500.picks) {
     assert.ok(
       pick.priceRangePaise[1] + pick.mandatoryExtrasPaise <= rupeesToPaise(500),
@@ -150,16 +150,21 @@ test('02 test case: single-slot replacement replaces ONLY that slot and preserve
   const outcome = replayV2(answersV2);
   const evidence = buildQuizEvidence(outcome);
   const initial = recommendGifts(evidence, { maxPaise: rupeesToPaise(2500) });
-  assert.equal(initial.picks.length, 3);
+  assert.equal(initial.picks.length, 4);
+  assert.equal(initial.alternatives.length, 3);
 
   const originalSlot0 = initial.picks[0].id;
   const originalSlot2 = initial.picks[2].id;
+  const originalSlot3 = initial.picks[3].id;
 
   const replaced = replaceGiftSlot(evidence, initial.picks, 1, {
     maxPaise: rupeesToPaise(2500),
   });
+  assert.equal(replaced.picks.length, 4);
+  assert.equal(replaced.alternatives.length, 3);
   assert.equal(replaced.picks[0].id, originalSlot0, 'Slot 0 must stay unchanged');
   assert.equal(replaced.picks[2].id, originalSlot2, 'Slot 2 must stay unchanged');
+  assert.equal(replaced.picks[3].id, originalSlot3, 'Slot 3 must stay unchanged');
   assert.notEqual(replaced.picks[1]?.id, initial.picks[1].id, 'Slot 1 must change');
   assert.ok(replaced.constraints.excludedIds.includes(initial.picks[1].id));
 

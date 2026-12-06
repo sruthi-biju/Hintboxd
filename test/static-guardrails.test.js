@@ -11,10 +11,15 @@ test('Hintboxd V1.1 giver flow communicates Find a gift, shortlist controls, and
   const loginModal = fs.readFileSync('src/hintboxd/LoginModal.jsx', 'utf8');
   const accountModal = fs.readFileSync('src/hintboxd/AccountModal.jsx', 'utf8');
   const policies = fs.readFileSync('src/hintboxd/PoliciesView.jsx', 'utf8');
+  const howItWorks = fs.readFileSync('src/hintboxd/HowItWorksTutorial.jsx', 'utf8');
 
   assert.match(homeHtml, /Gift Discovery/i);
   assert.match(hero, /Explore our gift discovery platform disguised as a collection of fun, shareable quizzes/i);
   assert.match(hero, /Find a gift/);
+  assert.match(howItWorks, /Sign in or create a free Hintboxd account/i);
+  assert.match(howItWorks, /up to four INR-fitted ideas/i);
+  assert.doesNotMatch(howItWorks, /guest session/i, 'HowItWorksTutorial must not mention guest session cookies');
+  assert.doesNotMatch(howItWorks, /No contact details or accounts are needed/i, 'HowItWorksTutorial must not say no account is needed');
   assert.match(loginModal, /Create account & continue/);
   assert.match(loginModal, /Privacy Policy/);
   assert.match(loginModal, /Terms of Service/);
@@ -61,9 +66,9 @@ test('QuizPop player route is independent, decoupled from verdict, has zero pre-
   }
 
   assert.match(playHtml, /Broke Club · QuizPop/);
-  assert.match(playApp, /Share choices/, 'Player verdict must offer opt-in Share choices');
-  assert.match(playApp, /Keep private/, 'Player verdict must offer equal-prominence Keep private');
-  assert.match(playApp, /Withdraw shared choices/, 'Player must be able to withdraw shared choices');
+  assert.match(playApp, /Accept challenge & play/, 'Player intro must present upfront 18+ challenge acceptance');
+  assert.match(playApp, /Play offline/, 'Player intro must offer offline play for under-18 or private users');
+  assert.match(playApp, /Remove my answers/, 'Player must be able to remove shared answers after finishing');
   assert.match(playApp, /Download scorecard/, 'Player must have allowlisted scorecard download');
   assert.match(playApp, /This challenge is unavailable\./, 'Unavailable invite must stay in QuizPop');
   assert.doesNotMatch(playApp, /action:\s*['"]start['"]/, 'Player must never send pre-consent start pings');

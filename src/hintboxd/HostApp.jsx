@@ -601,7 +601,36 @@ export function HostApp() {
     }
   };
 
-  const handleCreate = async ({ recipientName = '', occasion = '', budgetMaxInr = null } = {}) => {
+  const handleSaveChallengerScore = async (answers, displayName = '') => {
+    if (!user || !Array.isArray(answers) || answers.length === 0) return null;
+    try {
+      const res = await postResults(
+        {
+          action: 'save_challenger_score',
+          quizId: primaryQuiz.id,
+          quizVersion: primaryQuiz.version,
+          answers,
+          displayName,
+        },
+        { csrfToken },
+      );
+      if (res?.challengerProfile) {
+        setUser((prev) => (prev ? { ...prev, challengerProfile: res.challengerProfile } : prev));
+        return res.challengerProfile;
+      }
+    } catch {
+      // Allow create call to resend challengerAnswers as fallback
+    }
+    return null;
+  };
+
+  const handleCreate = async ({
+    recipientName = '',
+    occasion = '',
+    budgetMaxInr = null,
+    challengerName = '',
+    challengerAnswers = null,
+  } = {}) => {
     if (busy) return;
     if (!user) {
       setCreateModalOpen(false);
@@ -619,6 +648,8 @@ export function HostApp() {
           quizId: primaryQuiz.id,
           quizVersion: primaryQuiz.version,
           idempotencyKey: idem,
+          challengerName,
+          ...(Array.isArray(challengerAnswers) ? { challengerAnswers } : {}),
           hostMeta: {
             recipientName,
             occasion,
@@ -629,6 +660,9 @@ export function HostApp() {
       );
 
       if (created.csrfToken) setCsrfToken(created.csrfToken);
+      if (created.challengerPreview) {
+        setUser((prev) => (prev ? { ...prev, challengerProfile: created.challengerPreview } : prev));
+      }
       if (typeof created.activeLinkCount === 'number') setActiveLinkCount(created.activeLinkCount);
       if (typeof created.maxActiveLinks === 'number') setMaxActiveLinks(created.maxActiveLinks);
 
@@ -2058,6 +2092,8 @@ export function HostApp() {
             error={createError}
             activeLinkCount={activeLinkCount}
             maxActiveLinks={maxActiveLinks}
+            challengerProfile={user?.challengerProfile || null}
+            onSaveChallengerScore={handleSaveChallengerScore}
             onOpenMyLinks={() => goStudio('links')}
             onClose={() => setCreateModalOpen(false)}
             onConfirm={handleCreate}

@@ -76,7 +76,7 @@ export function PoliciesView({ activePolicy = 'privacy', onSelectPolicy, onBack 
                 <strong>Givers (signed-in account holders):</strong> Your email address, a salted cryptographic hash of your password (never stored in plaintext), account creation and last-login timestamps, policy acceptance timestamp, and the link details you save (optional recipient nickname, occasion, INR budget preference, chosen gift, and replaced/excluded gift IDs). <strong>Do not enter your recipient’s email, phone number, address, or sensitive personal information</strong> into the nickname or occasion fields.
               </li>
               <li>
-                <strong>Quiz players (recipients on QuizPop!):</strong> Players do not create an account and do not provide an email address. Gameplay runs locally in the player’s browser. Quiz answers are transmitted to our servers <em>only</em> if the player confirms they are 18+ and explicitly taps <strong>Share choices</strong> after viewing their result.
+                <strong>Quiz players (recipients on QuizPop!):</strong> Players do not create an account and do not provide an email address. Before starting a challenge link, QuizPop! notifies players that in <strong>18+ Challenge Mode</strong> their quiz choices will be shared with the challenger upon completion to compare results, and offers an <strong>Under 18 / Play offline</strong> option that keeps everything strictly local with zero server transfer. Players who complete a challenge can immediately erase their shared choices using <strong>Remove my answers</strong>.
               </li>
               <li>
                 <strong>Technical &amp; abuse-prevention data:</strong> Short-lived hashed IP rate-limit counters and temporary failed-login lockout timestamps used solely to block automated spam and brute-force attacks. We do not log passwords, session tokens, quiz answers, or withdrawal secrets.
@@ -107,13 +107,13 @@ export function PoliciesView({ activePolicy = 'privacy', onSelectPolicy, onBack 
             <ul>
               <li><strong>Access &amp; portability:</strong> Sign in on any device to view all of your active links, labels, and saved gift shortlists.</li>
               <li><strong>Correction:</strong> Edit recipient nicknames, occasions, and budgets directly in <strong>My links</strong>.</li>
-              <li><strong>Player withdrawal:</strong> Recipients who shared answers can remove them immediately from QuizPop! using <strong>Withdraw shared choices</strong>.</li>
+              <li><strong>Player withdrawal:</strong> Recipients whose choices were shared in challenge mode can remove them immediately from QuizPop! using <strong>Remove my answers</strong>.</li>
               <li><strong>Erasure:</strong> Delete individual links in <strong>My links</strong>, or permanently erase your entire account and all links at once from <strong>Account → Delete my account &amp; all links</strong>.</li>
             </ul>
 
             <h3>7. Children’s privacy</h3>
             <p>
-              Hintboxd accounts and shared quiz transfers are intended for users aged 18 and older. On QuizPop!, anyone under 18 (or anyone preferring private play) can select <strong>Under 18 / local-only play</strong>, which blocks any server transfer of answers.
+              Hintboxd accounts and shared quiz transfers are intended for users aged 18 and older. On QuizPop!, anyone under 18 (or anyone preferring private play) can choose <strong>Play offline</strong> before starting, which blocks any server transfer of answers.
             </p>
           </>
         )}
@@ -137,7 +137,7 @@ export function PoliciesView({ activePolicy = 'privacy', onSelectPolicy, onBack 
             <ul>
               <li>Use Hintboxd strictly for lawful, personal gift discovery with people you know.</li>
               <li>Do not harass recipients, spam links, bypass rate limits, scrape the service, or submit someone else’s contact details or sensitive personal data into link labels.</li>
-              <li>QuizPop! always informs players truthfully that shared answers are visible to the person who sent the link and lets them decline or withdraw at any time.</li>
+              <li>QuizPop! always informs players upfront that in 18+ challenge mode their score and choices are shared with the challenger to compare results, provides an offline play option for under-18 or private players, and allows immediate removal of shared answers.</li>
             </ul>
 
             <h3>4. Gift recommendations disclaimer</h3>

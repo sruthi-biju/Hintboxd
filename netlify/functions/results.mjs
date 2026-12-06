@@ -17,6 +17,7 @@ import {
   isValidInvitationId,
   isValidToken,
   replayByVersion,
+  sanitizeChallengerPreview,
   sanitizeHostMeta,
 } from '../../src/lib/record-codec.js';
 import {
@@ -36,6 +37,7 @@ const ALLOWED_ACTIONS = new Set([
   'list',
   'read',
   'update_meta',
+  'save_challenger_score',
   'send',
   'withdraw',
   'revoke',
@@ -561,6 +563,7 @@ export function createResultsHandler({
               createdAt: newAccount.createdAt,
               policyAcceptedAt: newAccount.policyAcceptedAt,
               policyVersion: newAccount.policyVersion,
+              challengerProfile: null,
             },
             csrfToken: createdSession.data.csrfToken,
             activeLinkCount: 0,
@@ -662,6 +665,7 @@ export function createResultsHandler({
               createdAt: account.data.createdAt,
               policyAcceptedAt: account.data.policyAcceptedAt,
               policyVersion: account.data.policyVersion,
+              challengerProfile: sanitizeChallengerPreview(account.data.challengerProfile),
             },
             csrfToken: createdSession.data.csrfToken,
             activeLinkCount: activeCount,
@@ -695,6 +699,7 @@ export function createResultsHandler({
               createdAt: existing.account.data.createdAt,
               policyAcceptedAt: existing.account.data.policyAcceptedAt,
               policyVersion: existing.account.data.policyVersion,
+              challengerProfile: sanitizeChallengerPreview(existing.account.data.challengerProfile),
             },
             csrfToken: existing.data.csrfToken,
             activeLinkCount: activeCount,
@@ -752,6 +757,7 @@ export function createResultsHandler({
         return reply({
           available: true,
           ...pub,
+          challengerPreview: decoded.challengerPreview || null,
           expiresAt: decoded.expiresAt,
         });
       }
@@ -1034,6 +1040,44 @@ export function createResultsHandler({
         );
       }
 
+      // --- 5B. SAVE CHALLENGER SCORE ON ACCOUNT (replayed server-side for authenticity) ---
+      if (action === 'save_challenger_score') {
+        if (!hostSession) {
+          return reply({ error: 'auth_required', message: 'Sign in with your email first.' }, 401);
+        }
+        if (!hasValidCsrf) {
+          return reply({ error: 'csrf_invalid', message: 'Invalid or missing CSRF token.' }, 403);
+        }
+        const shape = validateAnswerShape(answers);
+        if (!shape.valid) {
+          return reply({ error: shape.error, message: shape.message }, 400);
+        }
+        const targetQId = typeof quizId === 'string' ? quizId : ACTIVE_QUIZ_ID;
+        const targetQVer = Number.isInteger(quizVersion) ? quizVersion : ACTIVE_QUIZ_VERSION;
+        if (!isActiveQuizVersion(targetQId, targetQVer)) {
+          return reply({ error: 'inactive_quiz', message: 'Selected quiz version is not active.' }, 400);
+        }
+        const replayed = replayByVersion(targetQId, targetQVer, answers);
+        if (!replayed.valid) {
+          return reply({ error: replayed.code.toLowerCase(), message: replayed.message }, 400);
+        }
+        const challengerProfile = sanitizeChallengerPreview({
+          displayName: body.displayName || hostSession.account.data.challengerProfile?.displayName || '',
+          verdict: replayed.verdict,
+          cashFormatted: replayed.cashFormatted,
+          aura: replayed.aura,
+          quizId: targetQId,
+          quizVersion: targetQVer,
+        });
+        const updatedAcct = {
+          ...hostSession.account.data,
+          challengerProfile,
+        };
+        await db.setJSON(hostSession.account.key, updatedAcct);
+        hostSession.account.data = updatedAcct;
+        return reply({ ok: true, challengerProfile });
+      }
+
       // --- 6. CREATE INVITATION (REQUIRES EMAIL LOGIN + MAX 3 ACTIVE LINKS CAP) ---
       if (action === 'create') {
         if (!hostSession) {
@@ -1095,6 +1139,45 @@ export function createResultsHandler({
         const invId = playerToken;
         const initialMeta = sanitizeHostMeta(body.hostMeta || {});
 
+        // Build verified public challengerPreview from either fresh answers or saved account score
+        let challengerPreview = null;
+        if (Array.isArray(body.challengerAnswers) && body.challengerAnswers.length > 0) {
+          const shape = validateAnswerShape(body.challengerAnswers);
+          if (shape.valid) {
+            const replayed = replayByVersion(requestedQuizId, requestedQuizVersion, body.challengerAnswers);
+            if (replayed.valid) {
+              challengerPreview = sanitizeChallengerPreview({
+                displayName: body.challengerName || hostSession.account.data.challengerProfile?.displayName || '',
+                verdict: replayed.verdict,
+                cashFormatted: replayed.cashFormatted,
+                aura: replayed.aura,
+                quizId: requestedQuizId,
+                quizVersion: requestedQuizVersion,
+              });
+              const updatedAcct = { ...hostSession.account.data, challengerProfile: challengerPreview };
+              await db.setJSON(hostSession.account.key, updatedAcct);
+              hostSession.account.data = updatedAcct;
+            }
+          }
+        } else if (hostSession.account.data.challengerProfile) {
+          challengerPreview = sanitizeChallengerPreview({
+            ...hostSession.account.data.challengerProfile,
+            displayName:
+              typeof body.challengerName === 'string' && body.challengerName.trim()
+                ? body.challengerName.trim()
+                : hostSession.account.data.challengerProfile.displayName,
+          });
+          if (
+            typeof body.challengerName === 'string' &&
+            body.challengerName.trim() &&
+            body.challengerName.trim() !== hostSession.account.data.challengerProfile.displayName
+          ) {
+            const updatedAcct = { ...hostSession.account.data, challengerProfile: challengerPreview };
+            await db.setJSON(hostSession.account.key, updatedAcct);
+            hostSession.account.data = updatedAcct;
+          }
+        }
+
         const record = createChallengeRecord({
           quizId: requestedQuizId,
           quizVersion: requestedQuizVersion,
@@ -1102,6 +1185,7 @@ export function createResultsHandler({
           invitationId: invId,
           idempotencyKey: cleanIdem,
           hostMeta: initialMeta,
+          challengerPreview,
           now,
         });
 
@@ -1122,6 +1206,7 @@ export function createResultsHandler({
           createdAt: record.createdAt,
           expiresAt: record.expiresAt,
           hostMeta: record.hostMeta,
+          challengerPreview: record.challengerPreview,
           activeLinkCount: activeCount + 1,
           maxActiveLinks,
           csrfToken: hostSession.data.csrfToken,
@@ -1291,6 +1376,7 @@ export function createResultsHandler({
           answers: decoded.answers,
           outcome: decoded.outcome,
           hostMeta: decoded.hostMeta || null,
+          challengerPreview: decoded.challengerPreview || null,
           legacyWarning: decoded.legacyWarning || null,
         });
       }

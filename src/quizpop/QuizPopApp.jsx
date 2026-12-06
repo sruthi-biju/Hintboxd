@@ -179,8 +179,10 @@ export function QuizPopApp() {
     initialRef.current.token ? 'checking' : initialRef.current.malformed ? 'unavailable' : 'standalone',
   ); // 'checking' | 'available' | 'unavailable' | 'standalone'
   const [inviteExpiry, setInviteExpiry] = useState(null);
+  const [challengerPreview, setChallengerPreview] = useState(null);
 
-  const [ageEligible, setAgeEligible] = useState(true); // Conservative pilot default: user can switch to local-only
+  const [ageEligible, setAgeEligible] = useState(true);
+  const [playPrivately, setPlayPrivately] = useState(false);
   const [showSharingDetails, setShowSharingDetails] = useState(false);
 
   const [screen, setScreen] = useState('intro'); // 'intro' | 'question' | 'verdict'
@@ -190,14 +192,14 @@ export function QuizPopApp() {
   const [answers, setAnswers] = useState([]);
   const [lastDelta, setLastDelta] = useState(null);
 
-  // Explicit opt-in sharing state (COMPLETELY decoupled from viewing verdict!)
-  const [shareStatus, setShareStatus] = useState('prompt'); // 'prompt' | 'sending' | 'shared' | 'private' | 'uncertain' | 'unavailable' | 'withdrawn' | 'done'
+  // Automatic challenge delivery state (verdict always renders locally immediately)
+  const [shareStatus, setShareStatus] = useState('idle'); // 'idle' | 'sending' | 'shared' | 'private' | 'uncertain' | 'unavailable' | 'withdrawn'
   const [shareError, setShareError] = useState('');
   const [submitIdemKey, setSubmitIdemKey] = useState('');
   const [withdrawalToken, setWithdrawalToken] = useState('');
   const [withdrawing, setWithdrawing] = useState(false);
 
-  // Resolve invite availability on load without consuming it or sending pre-consent progress
+  // Resolve invite availability & public challenger preview on load (zero pre-play progress pings)
   useEffect(() => {
     if (!inviteToken) return;
     let cancelled = false;
@@ -208,13 +210,13 @@ export function QuizPopApp() {
         if (res && res.available) {
           setInviteState('available');
           setInviteExpiry(res.expiresAt || null);
+          setChallengerPreview(res.challengerPreview || null);
         } else {
           setInviteState('unavailable');
         }
       })
       .catch(() => {
         if (cancelled) return;
-        // On transient offline error during resolve, still let them play locally
         setInviteState('available');
       });
     return () => {
@@ -242,14 +244,16 @@ export function QuizPopApp() {
     }
     setInviteToken('');
     setMalformedToken(false);
+    setChallengerPreview(null);
     setInviteState('standalone');
+    setPlayPrivately(true);
     setScreen('intro');
     setCash(STARTING_CASH);
     setAura(0);
     setIndex(0);
     setAnswers([]);
     setLastDelta(null);
-    setShareStatus('prompt');
+    setShareStatus('private');
     setShareError('');
     setSubmitIdemKey('');
     setWithdrawalToken('');
@@ -263,17 +267,63 @@ export function QuizPopApp() {
     setAnswers([]);
     setLastDelta(null);
     setShareError('');
-    if (shareStatus === 'private' || shareStatus === 'done' || shareStatus === 'withdrawn') {
-      // Standalone replay after exiting or declining keeps everything local
+    if (shareStatus === 'private' || shareStatus === 'shared' || shareStatus === 'withdrawn') {
+      // Replay after completing or playing privately stays strictly local
       setInviteToken('');
       setInviteState('standalone');
+      setPlayPrivately(true);
     }
-    setShareStatus('prompt');
+    setShareStatus('idle');
     setSubmitIdemKey('');
   };
 
-  // Pure local gameplay — ZERO network pings before explicit share at the end!
-  const handleStartQuiz = () => {
+  const submitChallengeChoices = async (finalAnswers, idemKey) => {
+    if (!inviteToken) return;
+    const idem = idemKey || submitIdemKey || generateIdempotencyKey();
+    if (!submitIdemKey) setSubmitIdemKey(idem);
+
+    setShareStatus('sending');
+    setShareError('');
+
+    try {
+      const res = await postResults({
+        action: 'send',
+        key: inviteToken,
+        answers: finalAnswers,
+        idempotencyKey: idem,
+        ageEligible: true,
+      });
+      if (res.withdrawalToken) {
+        setWithdrawalToken(res.withdrawalToken);
+      }
+      setInviteExpiry(res.expiresAt || inviteExpiry);
+      setShareStatus('shared');
+    } catch (err) {
+      if (err.status === 409 || err.status === 404 || err.status === 410) {
+        setShareStatus('unavailable');
+        setShareError('This challenge link was already used or expired. Your result stays on this device.');
+      } else if (err.status === 403) {
+        setShareStatus('private');
+        setShareError('');
+      } else {
+        setShareStatus('uncertain');
+        setShareError(
+          'Couldn’t confirm sending because of a connection issue. Tap Retry to finish without duplicating.',
+        );
+      }
+    }
+  };
+
+  // Pure local gameplay — ZERO network pings while answering!
+  const handleStartChallenge = () => {
+    setAgeEligible(true);
+    setPlayPrivately(false);
+    setScreen('question');
+  };
+
+  const handleStartOffline = () => {
+    setAgeEligible(false);
+    setPlayPrivately(true);
     setScreen('question');
   };
 
@@ -291,57 +341,18 @@ export function QuizPopApp() {
     setLastDelta({ id: `${index}-${Date.now()}`, cost: opt.cost, auraDelta: opt.aura });
     setIndex(nextIndex);
 
-    // Immediately show complete local verdict on finish — NEVER gated behind sharing!
+    // Immediately show complete local verdict on finish — auto-send if player accepted 18+ challenge mode
     if (nextCash <= 0 || nextIndex >= TOTAL_QUESTIONS) {
-      setSubmitIdemKey(generateIdempotencyKey());
-      setShareStatus('prompt');
-      setShareError('');
       setScreen('verdict');
-    }
-  };
-
-  const handleShareChoices = async () => {
-    if (!inviteToken || shareStatus === 'sending' || shareStatus === 'shared') return;
-    const idem = submitIdemKey || generateIdempotencyKey();
-    if (!submitIdemKey) setSubmitIdemKey(idem);
-
-    setShareStatus('sending');
-    setShareError('');
-
-    try {
-      const res = await postResults({
-        action: 'send',
-        key: inviteToken,
-        answers,
-        idempotencyKey: idem,
-        ageEligible,
-      });
-      if (res.withdrawalToken) {
-        setWithdrawalToken(res.withdrawalToken);
-      }
-      setInviteExpiry(res.expiresAt || inviteExpiry);
-      setShareStatus('shared');
-    } catch (err) {
-      if (err.status === 409 || err.status === 404 || err.status === 410) {
-        setShareStatus('unavailable');
-        setShareError('This challenge is unavailable or already submitted. Your result stays on this device.');
-      } else if (err.status === 403) {
+      if (inviteToken && inviteState === 'available' && !playPrivately && ageEligible) {
+        const idem = generateIdempotencyKey();
+        setSubmitIdemKey(idem);
+        submitChallengeChoices(nextAnswers, idem);
+      } else {
         setShareStatus('private');
         setShareError('');
-      } else {
-        // Distinguish uncertain network timeout from "Kept private" (03)
-        setShareStatus('uncertain');
-        setShareError(
-          'Couldn’t confirm sharing because of a connection issue. Tap Retry to check and finish without duplicating.',
-        );
       }
     }
-  };
-
-  const handleKeepPrivate = () => {
-    // Zero network requests — choices remain strictly on this device
-    setShareStatus('private');
-    setShareError('');
   };
 
   const handleWithdraw = async () => {
@@ -364,8 +375,6 @@ export function QuizPopApp() {
   };
 
   const outcome = screen === 'verdict' ? replayRun(answers) : null;
-  const canOfferShare =
-    Boolean(inviteToken) && inviteState === 'available' && ageEligible;
 
   return (
     <MotionConfig reducedMotion="user">
@@ -477,60 +486,80 @@ export function QuizPopApp() {
                   />
                 </div>
 
+                {challengerPreview && (
+                  <div className="qp-challenger-banner">
+                    <span className="qp-kicker cherry" style={{ marginBottom: 6 }}>
+                      FRIEND CHALLENGE
+                    </span>
+                    <p className="qp-challenger-headline">
+                      <strong>{challengerPreview.displayName}</strong> got{' '}
+                      <em>{challengerPreview.verdict}</em> ({challengerPreview.cashFormatted} left)! Find out yours
+                    </p>
+                  </div>
+                )}
+
                 <h1 className="qp-headline" style={{ textAlign: 'center' }}>
-                  Can you make $10M last longer than me?
+                  {challengerPreview
+                    ? `Can you beat ${challengerPreview.displayName}?`
+                    : 'Can you make $10M last longer than me?'}
                 </h1>
 
                 <p className="qp-lead" style={{ textAlign: 'center' }}>
                   15 quick visual choices. Zero login or typing. Spend boldly, guard your balance, or accidentally hit negative dollars — and see your personality result immediately.
                 </p>
 
-                {inviteToken && (
-                  <div className="qp-privacy-box">
-                    <p style={{ margin: '0 0 8px', fontSize: 13.5, lineHeight: 1.5 }}>
-                      You can play privately. If you share at the end, the person who sent this link can see your answers and the interests they suggest.{' '}
+                {inviteToken ? (
+                  <>
+                    <div className="qp-privacy-box">
+                      <p style={{ margin: 0, fontSize: 13, lineHeight: 1.5 }}>
+                        <strong>Challenge mode (18+):</strong> When you finish, your score and quiz choices will be shared with{' '}
+                        <strong>{challengerPreview?.displayName || 'the friend who challenged you'}</strong> so you can compare results. You can remove your answers anytime.{' '}
+                        <button
+                          type="button"
+                          className="qp-inline-link"
+                          onClick={() => setShowSharingDetails(true)}
+                        >
+                          Sharing details
+                        </button>
+                      </p>
+                    </div>
+
+                    <motion.button
+                      type="button"
+                      className="qp-btn"
+                      disabled={inviteState === 'checking'}
+                      whileHover={{ scale: 1.025, y: -2 }}
+                      whileTap={{ scale: 0.97, y: 2 }}
+                      onClick={handleStartChallenge}
+                    >
+                      {inviteState === 'checking'
+                        ? 'Loading challenge…'
+                        : 'I’m 18+ · Accept challenge & play'}{' '}
+                      <ArrowRight size={18} />
+                    </motion.button>
+
+                    <div style={{ marginTop: 10, textAlign: 'center' }}>
                       <button
                         type="button"
                         className="qp-inline-link"
-                        onClick={() => setShowSharingDetails(true)}
+                        disabled={inviteState === 'checking'}
+                        onClick={handleStartOffline}
                       >
-                        Sharing details
+                        Under 18 or prefer to play privately? Play offline →
                       </button>
-                    </p>
-
-                    <div className="qp-eligibility-row" role="group" aria-label="Sharing preference">
-                      <label className="qp-radio-pill">
-                        <input
-                          type="radio"
-                          name="qp-eligibility"
-                          checked={ageEligible}
-                          onChange={() => setAgeEligible(true)}
-                        />
-                        <span>18+ (allow optional sharing at end)</span>
-                      </label>
-                      <label className="qp-radio-pill">
-                        <input
-                          type="radio"
-                          name="qp-eligibility"
-                          checked={!ageEligible}
-                          onChange={() => setAgeEligible(false)}
-                        />
-                        <span>Under 18 / local-only play</span>
-                      </label>
                     </div>
-                  </div>
+                  </>
+                ) : (
+                  <motion.button
+                    type="button"
+                    className="qp-btn"
+                    whileHover={{ scale: 1.025, y: -2 }}
+                    whileTap={{ scale: 0.97, y: 2 }}
+                    onClick={handleStartOffline}
+                  >
+                    Play <ArrowRight size={18} />
+                  </motion.button>
                 )}
-
-                <motion.button
-                  type="button"
-                  className="qp-btn"
-                  disabled={inviteState === 'checking'}
-                  whileHover={{ scale: 1.025, y: -2 }}
-                  whileTap={{ scale: 0.97, y: 2 }}
-                  onClick={handleStartQuiz}
-                >
-                  {inviteState === 'checking' ? 'Loading quiz…' : 'Play'} <ArrowRight size={18} />
-                </motion.button>
               </motion.article>
             )}
 
@@ -652,122 +681,93 @@ export function QuizPopApp() {
                   {outcome.personalityParagraph}
                 </motion.p>
 
-                {/* Equal-Prominence Optional Sharing Block (01 & 03) */}
-                {canOfferShare && shareStatus !== 'done' && (
-                  <section className="qp-share-box" aria-label="Optional sharing decision">
-                    {shareStatus === 'prompt' || shareStatus === 'sending' || shareStatus === 'uncertain' ? (
-                      <>
-                        <h3 style={{ margin: '0 0 8px', fontFamily: "'Fraunces', serif", fontSize: 21 }}>
-                          Share your choices?
-                        </h3>
-                        <p style={{ margin: '0 0 12px', fontSize: 13.5, color: 'var(--qp-muted)', lineHeight: 1.55 }}>
-                          The person who sent this link will see your individual answers and a summary of your interests. They can use these to get personalised recommendations based on what you like. Available until{' '}
-                          <strong>{formatExpiryDate(inviteExpiry)}</strong>.
-                        </p>
-
-                        <details className="qp-details" style={{ marginBottom: 12 }}>
-                          <summary>Review answers ({outcome.steps.length})</summary>
-                          <ol style={{ margin: '8px 0 4px', paddingLeft: 20, fontSize: 13, lineHeight: 1.55 }}>
-                            {outcome.steps.map((s) => (
-                              <li key={s.round}>
-                                <strong>{s.label}</strong> ({s.costFormatted})
-                              </li>
-                            ))}
-                          </ol>
-                        </details>
-
-                        {shareStatus === 'uncertain' && shareError && (
-                          <div className="qp-banner warn" role="alert">
-                            {shareError}
-                          </div>
-                        )}
-
-                        <div className="qp-equal-actions">
-                          <motion.button
-                            type="button"
-                            className="qp-btn mint"
-                            disabled={shareStatus === 'sending'}
-                            whileHover={{ scale: 1.02 }}
-                            whileTap={{ scale: 0.97 }}
-                            onClick={handleShareChoices}
-                          >
-                            <Send size={15} />
-                            {shareStatus === 'sending'
-                              ? 'Sharing…'
-                              : shareStatus === 'uncertain'
-                                ? 'Retry sharing'
-                                : 'Share choices'}
-                          </motion.button>
-
-                          <motion.button
-                            type="button"
-                            className="qp-btn white"
-                            disabled={shareStatus === 'sending'}
-                            whileHover={{ scale: 1.02 }}
-                            whileTap={{ scale: 0.97 }}
-                            onClick={handleKeepPrivate}
-                          >
-                            <Lock size={15} /> Keep private
-                          </motion.button>
-                        </div>
-
-                        <div style={{ marginTop: 8, textAlign: 'center' }}>
-                          <button
-                            type="button"
-                            className="qp-inline-link"
-                            onClick={() => setShowSharingDetails(true)}
-                          >
-                            <Info size={13} style={{ verticalAlign: 'middle', marginRight: 4 }} />
-                            Sharing details & privacy
-                          </button>
-                        </div>
-                      </>
-                    ) : shareStatus === 'shared' ? (
-                      <>
-                        <div className="qp-banner ok">
-                          <Check size={15} style={{ verticalAlign: 'middle', marginRight: 6 }} />
-                          Choices shared with the person who sent you this quiz.
-                        </div>
-                        {shareError && <div className="qp-banner error">{shareError}</div>}
-                        <div className="qp-equal-actions" style={{ marginTop: 10 }}>
-                          {withdrawalToken && (
-                            <button
-                              type="button"
-                              className="qp-btn white"
-                              disabled={withdrawing}
-                              onClick={handleWithdraw}
-                            >
-                              <Undo2 size={15} /> {withdrawing ? 'Withdrawing…' : 'Withdraw shared choices'}
-                            </button>
-                          )}
-                          <button
-                            type="button"
-                            className="qp-btn mint"
-                            onClick={() => setShareStatus('done')}
-                          >
-                            Done
-                          </button>
-                        </div>
-                      </>
-                    ) : shareStatus === 'withdrawn' ? (
-                      <div className="qp-banner info">
-                        Your shared choices were withdrawn and removed from the server.
+                {/* Head-to-Head Challenger Comparison Card */}
+                {challengerPreview && (
+                  <section className="qp-compare-box" aria-label="Head-to-head challenge comparison">
+                    <span className="qp-kicker" style={{ marginBottom: 10 }}>
+                      YOU VS. {challengerPreview.displayName.toUpperCase()}
+                    </span>
+                    <div className="qp-compare-grid">
+                      <div className="qp-compare-col">
+                        <small>YOU</small>
+                        <strong>{outcome.verdict}</strong>
+                        <span>
+                          {outcome.cashFormatted} left · {outcome.aura} aura
+                        </span>
                       </div>
-                    ) : shareStatus === 'private' ? (
-                      <div className="qp-banner info">
-                        <Lock size={14} style={{ verticalAlign: 'middle', marginRight: 6 }} />
-                        Your choices stayed on this device.
+                      <div className="qp-compare-vs" aria-hidden="true">
+                        VS
                       </div>
-                    ) : shareStatus === 'unavailable' ? (
-                      <div className="qp-banner warn">{shareError}</div>
-                    ) : null}
+                      <div className="qp-compare-col">
+                        <small>{challengerPreview.displayName}</small>
+                        <strong>{challengerPreview.verdict}</strong>
+                        <span>
+                          {challengerPreview.cashFormatted} left · {challengerPreview.aura} aura
+                        </span>
+                      </div>
+                    </div>
                   </section>
                 )}
 
-                {!ageEligible && inviteToken && (
+                {/* Automatic Challenge Sync Status + Discreet Withdrawal Control */}
+                {inviteToken && !playPrivately && ageEligible && (
+                  <section className="qp-share-status-bar" aria-label="Challenge delivery status">
+                    {shareStatus === 'sending' && (
+                      <div className="qp-banner info">
+                        <Send size={14} style={{ verticalAlign: 'middle', marginRight: 6 }} />
+                        Sending your score to {challengerPreview?.displayName || 'your challenger'}…
+                      </div>
+                    )}
+
+                    {shareStatus === 'shared' && (
+                      <div className="qp-status-pill-row">
+                        <span className="qp-status-ok">
+                          <Check size={14} /> Shared with {challengerPreview?.displayName || 'your challenger'}
+                        </span>
+                        {withdrawalToken && (
+                          <button
+                            type="button"
+                            className="qp-inline-link"
+                            disabled={withdrawing}
+                            onClick={handleWithdraw}
+                          >
+                            <Undo2 size={12} style={{ verticalAlign: 'middle', marginRight: 4 }} />
+                            {withdrawing ? 'Removing…' : 'Remove my answers'}
+                          </button>
+                        )}
+                      </div>
+                    )}
+
+                    {shareStatus === 'uncertain' && (
+                      <div className="qp-banner warn" role="alert">
+                        <p style={{ margin: '0 0 8px' }}>{shareError}</p>
+                        <button
+                          type="button"
+                          className="qp-btn mint"
+                          style={{ padding: '9px 14px', fontSize: 13.5 }}
+                          onClick={() => submitChallengeChoices(answers, submitIdemKey)}
+                        >
+                          <Send size={14} /> Retry sending
+                        </button>
+                      </div>
+                    )}
+
+                    {shareStatus === 'withdrawn' && (
+                      <div className="qp-banner info">
+                        Your shared choices were withdrawn and removed from the server.
+                      </div>
+                    )}
+
+                    {shareStatus === 'unavailable' && shareError && (
+                      <div className="qp-banner warn">{shareError}</div>
+                    )}
+                  </section>
+                )}
+
+                {(playPrivately || !ageEligible) && inviteToken && (
                   <div className="qp-banner info">
                     <Lock size={14} style={{ verticalAlign: 'middle', marginRight: 6 }} />
-                    Local-only mode active — your choices stayed on this device.
+                    Offline private mode active — your choices stayed strictly on this device.
                   </div>
                 )}
 
@@ -833,19 +833,16 @@ export function QuizPopApp() {
                 </div>
                 <ul style={{ margin: '0 0 14px', paddingLeft: 18, fontSize: 13.5, lineHeight: 1.6, color: 'var(--qp-ink)' }}>
                   <li>
-                    <strong>What is shared if you choose Share choices:</strong> only your 15 quiz option choices (no name, email, or account).
+                    <strong>What is shared in 18+ Challenge Mode:</strong> only your 15 quiz option choices (no name, email, or account).
                   </li>
                   <li>
-                    <strong>Who receives it:</strong> the person who sent you this link can view your choices and an interest summary to get personalised recommendations based on what you like.
+                    <strong>Who receives it:</strong> {challengerPreview?.displayName || 'the person who sent you this link'} can view your choices and an interest summary to compare results and get personalised recommendations based on what you like.
                   </li>
                   <li>
-                    <strong>If you keep it private:</strong> nothing is transmitted to the server; your result stays only on this device.
+                    <strong>If you play offline or are under 18:</strong> nothing is transmitted to the server; your result stays strictly on this device.
                   </li>
                   <li>
-                    <strong>Retention & withdrawal:</strong> shared responses automatically expire 30 days after invitation creation ({formatExpiryDate(inviteExpiry)}). You can withdraw your shared choices right after sharing, though withdrawal cannot erase notes someone already saved offline.
-                  </li>
-                  <li>
-                    <strong>Under 18:</strong> choose “Under 18 / local-only play” so no answers or identifiers leave your browser.
+                    <strong>Retention & withdrawal:</strong> shared responses automatically expire 30 days after invitation creation ({formatExpiryDate(inviteExpiry)}). You can remove your shared answers immediately using <strong>Remove my answers</strong> after finishing.
                   </li>
                 </ul>
                 <button
